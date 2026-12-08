@@ -2,10 +2,16 @@
 <odoo>
     <data>
 
-        <template id="payment_delivery" name="Delivery Carrier Data" inherit_id="website_sale.payment">
-            <xpath expr="//li" position="inside">
-                <t t-if="delivery.pickup_location">
-                    <span><t t-out="delivery.carrier_data"/></span>
+        <!-- PORT 17.0 -> 18.0 (2026-12-08):
+             Mallen website_sale.payment_delivery finns inte längre. I Odoo 18
+             renderas leveransuppgifterna i website_sale.address_on_payment,
+             och pickup-uppgifterna ligger i order.pickup_location_data (dict),
+             inte i delivery.pickup_location/carrier_data.
+             Ankaret är därför pickup-blocket i address_on_payment. -->
+        <template id="payment_delivery" name="Delivery Carrier Data" inherit_id="website_sale.address_on_payment">
+            <xpath expr="//t[@t-if='order.pickup_location_data']" position="after">
+                <t t-if="order.pickup_location_data and order.pickup_location_data.get('carrier_data')">
+                    <span><t t-out="order.pickup_location_data.get('carrier_data')"/></span>
                 </t>
             </xpath>
         </template>
