@@ -20,7 +20,7 @@
 ##############################################################################
 {
     'name': 'Delivery Carrier Data',
-    'version': '1.0',
+    'version': '18.0.1.0',
     'summary': 'Add extra input field to delivery method',
     'category': 'stock',
     'description': """
