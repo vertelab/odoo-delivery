@@ -2,7 +2,7 @@
 <odoo>
     <data>
 
-        <template id="payment_delivery" name="Delivery Carrier Data" inherit_id="website_sale.payment_delivery">
+        <template id="payment_delivery" name="Delivery Carrier Data" inherit_id="website_sale.payment">
             <xpath expr="//li" position="inside">
                 <t t-if="delivery.pickup_location">
                     <span><t t-out="delivery.carrier_data"/></span>
