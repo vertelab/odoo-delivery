@@ -4,15 +4,15 @@ from datetime import datetime, date
 from odoo import models, fields, api, _
 from odoo import http
 from odoo.http import request
-from odoo.addons.website_sale.controllers.delivery import WebsiteSaleDelivery, WebsiteSale
-from odoo.addons.website_sale.controllers.main import PaymentPortal
+from odoo.addons.website_sale.controllers.delivery import Delivery, WebsiteSale
+from odoo.addons.website_sale.controllers.payment import PaymentPortal
 
 from odoo.exceptions import UserError, ValidationError
 
 _logger = logging.getLogger(__name__)
 
 
-class WebsiteSaleLoyaltyDelivery(WebsiteSaleDelivery):
+class WebsiteSaleLoyaltyDelivery(Delivery):
 
     def _update_website_sale_delivery_return(self, order, **post):
         result = super()._update_website_sale_delivery_return(order, **post)
@@ -34,7 +34,7 @@ class WebsiteCarrierData(WebsiteSale):
 
         res = {'carrier_id': carrier_id}
         carrier = request.env['delivery.carrier'].sudo().browse(int(carrier_id))
-        rate = WebsiteSaleDelivery._get_rate(carrier, order)
+        rate = Delivery._get_rate(carrier, order)
         if rate.get('success'):
             res['status'] = True
             res['new_amount_delivery'] = Monetary.value_to_html(rate['price'], {'display_currency': order.currency_id})
