@@ -41,8 +41,16 @@ Is meant to be inherited and other modules will fill the input field.
     ],
     'assets': {
         'web.assets_frontend': [
+            # PORT 17.0 -> 18.0: website_sale_delivery.js är borttagen. Den
+            # ärvde legacy-widgeten websiteSaleDelivery, som inte finns i Odoo
+            # 18 (checkout är omskriven till OWL). .include() på undefined
+            # kastade "Cannot read properties of undefined (reading 'include')"
+            # och fällde HELA assets-bundlen — därefter saknades alla
+            # kärntemplates (web.login_user_switch, web.PagerIndicator m.fl.).
+            # Widgeten gjorde samma sak som main.js redan gör: anropar
+            # /shop/delivery/carrier_data med valt pickup-partner och uppdaterar
+            # prisbadgen. main.js äger den funktionen.
             'delivery_carrier_data/static/src/js/main.js',
-            'delivery_carrier_data/static/src/js/website_sale_delivery.js',
         ],
     },
     'installable': True,
