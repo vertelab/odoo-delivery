@@ -1,0 +1,101 @@
+# -*- coding: utf-8 -*-
+##############################################################################
+#
+#    OpenERP, Open Source Management Solution, third party addon
+#    Copyright (C) 2026- Vertel AB (<http://vertel.se>).
+#
+#    This program is free software: you can redistribute it and/or modify
+#    it under the terms of the GNU Affero General Public License as
+#    published by the Free Software Foundation, either version 3 of the
+#    License, or (at your option) any later version.
+#
+#    This program is distributed in the hope that it will be useful,
+#    but WITHOUT ANY WARRANTY; without even the implied warranty of
+#    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#    GNU Affero General Public License for more details.
+#
+#    You should have received a copy of the GNU Affero General Public License
+#    along with this program. If not, see <http://www.gnu.org/licenses/>.
+#
+##############################################################################
+"""nShift settings on ``res.config.settings``.
+
+Only ``account-id``, ``shipment-channel-id`` and the environment are stored
+here (``ir.config_parameter``). The ``clientId``/``clientSecret`` pair is an
+application secret and lives in keykeep — it is deliberately not a field, so
+it can never be typed into a form, written to a parameter or dumped with the
+database (design.md D6).
+"""
+
+from odoo import _, api, fields, models
+
+from .nshift_api import (
+    DEFAULT_ENVIRONMENT,
+    NSHIFT_ENVIRONMENTS,
+    PARAM_ACCOUNT_ID,
+    PARAM_ENVIRONMENT,
+    PARAM_SHIPMENT_CHANNEL_ID,
+)
+
+
+class ResConfigSettings(models.TransientModel):
+    _inherit = 'res.config.settings'
+
+    nshift_account_id = fields.Char(
+        string='nShift Account ID',
+        config_parameter=PARAM_ACCOUNT_ID,
+        help="Account id from the nShift Go portal. Not a secret.",
+    )
+    nshift_shipment_channel_id = fields.Char(
+        string='nShift Shipment Channel ID',
+        config_parameter=PARAM_SHIPMENT_CHANNEL_ID,
+        help="Shipment channel id (UUID) created with POST /v1/shipment-channels.",
+    )
+    nshift_environment = fields.Selection(
+        NSHIFT_ENVIRONMENTS,
+        string='nShift Environment',
+        config_parameter=PARAM_ENVIRONMENT,
+        default=DEFAULT_ENVIRONMENT,
+        help="Mode used on carrier definitions and service definitions: "
+             "STAGING to test against staging definitions, PRODUCTION for live "
+             "shipments, DEMO for a carrier-less demo.",
+    )
+
+    nshift_secret_state = fields.Char(
+        string='nShift Client Credentials',
+        compute='_compute_nshift_secret_state',
+        help="Whether the clientId/clientSecret pair was found in the "
+             "credential store (keykeep).",
+    )
+
+    @api.depends('nshift_account_id')
+    def _compute_nshift_secret_state(self):
+        api_model = self.env['nshift.api']
+        client_id, client_secret = api_model._get_nshift_secret()
+        for settings in self:
+            if client_id and client_secret:
+                settings.nshift_secret_state = _('Configured (keykeep)')
+            else:
+                settings.nshift_secret_state = _('Not configured')
+
+    def button_nshift_connection_test(self):
+        """Test the connection: token + ``GET /v1/carriers``.
+
+        Returns a notification either way — a failed test is a result to
+        show, not an exception to hide.
+        """
+        self.ensure_one()
+        self.execute()
+        result = self.env['nshift.api']._nshift_connection_test()
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': _('nShift connection'),
+                'message': result['message'],
+                'type': 'success' if result['ok'] else 'danger',
+                'sticky': not result['ok'],
+                'next': {'type': 'ir.actions.act_window_close'},
+            },
+        }
+# vim:expandtab:smartindent:tabstop=4:softtabstop=4:shiftwidth=4:

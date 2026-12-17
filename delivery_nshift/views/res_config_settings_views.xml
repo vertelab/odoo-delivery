@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.delivery_nshift</field>
+        <field name="model">res.config.settings</field>
+        <field name="priority" eval="40"/>
+        <field name="inherit_id" ref="stock.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@name='shipping_connectors_setting_container']" position="after">
+                <block title="nShift Go" name="nshift_setting_container">
+                    <setting id="nshift_account" string="nShift Go"
+                             help="Connect to the nShift Go API (OAuth2 client credentials).">
+                        <div class="content-group">
+                            <div class="row mt16">
+                                <label for="nshift_environment" string="Environment"
+                                       class="col-lg-3 o_light_label"/>
+                                <field name="nshift_environment" class="oe_inline" required="1"/>
+                            </div>
+                            <div class="text-muted">
+                                Mode used on carrier definitions and service definitions.
+                                STAGING for test definitions, PRODUCTION for live shipments.
+                            </div>
+                            <div class="row mt8">
+                                <label for="nshift_account_id" string="Account ID"
+                                       class="col-lg-3 o_light_label"/>
+                                <field name="nshift_account_id" class="oe_inline"/>
+                            </div>
+                            <div class="row mt8">
+                                <label for="nshift_shipment_channel_id" string="Shipment Channel ID"
+                                       class="col-lg-3 o_light_label"/>
+                                <field name="nshift_shipment_channel_id" class="oe_inline"/>
+                            </div>
+                            <div class="row mt8">
+                                <label for="nshift_secret_state" string="Client Credentials"
+                                       class="col-lg-3 o_light_label"/>
+                                <field name="nshift_secret_state" class="oe_inline"/>
+                            </div>
+                            <div class="text-muted">
+                                clientId/clientSecret are stored in keykeep
+                                (<code>nshift_client_id</code>, <code>nshift_client_secret</code>)
+                                and are not editable here.
+                            </div>
+                            <div class="mt8">
+                                <button name="button_nshift_connection_test"
+                                        type="object"
+                                        string="Test Connection"
+                                        class="btn-secondary"/>
+                            </div>
+                        </div>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>
