@@ -16,6 +16,10 @@ _logger = logging.getLogger(__name__)
 class ExtendWebsiteSale(WebsiteSale):
 
     def checkout_check_address(self, order):
+        result = super().checkout_check_address(order)
+        if result:
+            return result
+
         partner_invoice = order.partner_invoice_id
 
         Partner = request.env['res.partner'].with_context(show_address=1).sudo()
