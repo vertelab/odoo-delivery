@@ -49,6 +49,17 @@ class StockPicking(models.Model):
     fraktjakt_tracking_url = fields.Char()
     cancel_url = fields.Char()
 
+    package_ids = fields.Many2many(
+        comodel_name='stock.quant.package',
+        compute='_compute_fraktjakt_package_ids',
+        string='Packages',
+    )
+
+    @api.depends('move_line_ids.result_package_id')
+    def _compute_fraktjakt_package_ids(self):
+        for picking in self:
+            picking.package_ids = picking.move_line_ids.result_package_id
+
     def open_website_url(self):
         if self.fraktjakt_tracking_url:
             return {
@@ -95,7 +106,7 @@ class StockPicking(models.Model):
 
         for move in self.move_line_ids:
             self.env['fj_query.commodity'].sudo().create({
-                'move_id': move.id,
+                'move_id': move.move_id.id,
                 'wizard_id': query.id,
                 'name': move.product_id.display_name,
                 'quantity': move.move_id.product_qty,
