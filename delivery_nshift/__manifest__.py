@@ -42,8 +42,11 @@ shipment-channel-id and environment.
     'license': 'AGPL-3',
     'maintainer': 'Vertel AB',
     'repository': 'https://github.com/vertelab/odoo-delivery',
-    'depends': ['delivery', 'stock_delivery', 'delivery_grid_conditions'],
+    'depends': ['delivery', 'stock_delivery', 'delivery_grid_conditions', 'mail'],
     'data': [
+        'security/ir.model.access.csv',
+        'views/nshift_transport_views.xml',
+        'views/stock_picking_views.xml',
         'views/res_config_settings_views.xml',
         'views/delivery_carrier_views.xml',
     ],

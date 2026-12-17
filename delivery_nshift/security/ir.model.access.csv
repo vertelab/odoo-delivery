@@ -1,0 +1,7 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_nshift_transport_stock_user,nshift.transport user,model_nshift_transport,stock.group_stock_user,1,1,1,0
+access_nshift_transport_system,nshift.transport system,model_nshift_transport,base.group_system,1,1,1,1
+access_nshift_document_stock_user,nshift.document user,model_nshift_document,stock.group_stock_user,1,1,1,0
+access_nshift_document_system,nshift.document system,model_nshift_document,base.group_system,1,1,1,1
+access_nshift_event_stock_user,nshift.event user,model_nshift_event,stock.group_stock_user,1,0,0,0
+access_nshift_event_system,nshift.event system,model_nshift_event,base.group_system,1,1,1,1

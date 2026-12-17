@@ -98,4 +98,31 @@ class ResConfigSettings(models.TransientModel):
                 'next': {'type': 'ir.actions.act_window_close'},
             },
         }
+
+    def button_nshift_create_event_channel(self):
+        """Create the nShift Event Channel for the webhook (task 7.1).
+
+        The webhook URL is this instance's ``web.base.url`` + the route. The
+        secret nShift returns is handed to the keykeep hook; with keykeep not
+        installed the notification says so, so the operator can store it.
+        """
+        self.ensure_one()
+        self.execute()
+        result = self.env['nshift.tracking'].create_event_channel()
+        message = result['message']
+        if result.get('secret') and not result.get('secret_stored'):
+            message = _(
+                "%s Store this webhook secret in keykeep (purpose "
+                "nshift_webhook_secret): %s") % (message, result['secret'])
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': _('nShift Event Channel'),
+                'message': message,
+                'type': 'success' if result['ok'] else 'danger',
+                'sticky': True,
+                'next': {'type': 'ir.actions.act_window_close'},
+            },
+        }
 # vim:expandtab:smartindent:tabstop=4:softtabstop=4:shiftwidth=4:

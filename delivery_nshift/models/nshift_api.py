@@ -95,6 +95,28 @@ class NshiftAuthError(NshiftApiError):
     """nShift rejected the credentials (HTTP 401/403)."""
 
 
+class NshiftUnclearError(NshiftApiError):
+    """nShift answered 502/504: the call may have taken effect carrier-side.
+
+    The booking endpoint can create the shipment before the gateway times
+    out. The caller must treat the outcome as unknown and NOT retry
+    automatically (design.md D8) — a retry is how one delivery becomes two
+    bookings.
+    """
+
+    def __init__(self, status_code, message):
+        self.status_code = status_code
+        super().__init__(message)
+
+
+class NshiftNotFoundError(NshiftApiError):
+    """nShift answered 404/409 for an already-gone resource (e.g. voided)."""
+
+    def __init__(self, status_code, message):
+        self.status_code = status_code
+        super().__init__(message)
+
+
 class NshiftApi(models.AbstractModel):
     """nShift Go client: settings lookup, token cache and HTTP helpers."""
 
@@ -291,7 +313,8 @@ class NshiftApi(models.AbstractModel):
     # ------------------------------------------------------------------
     @api.model
     def _nshift_request(self, method, path, *, json=None, params=None,
-                        basic_auth=None, use_token=True, raise_auth_error=False):
+                        basic_auth=None, use_token=True, raise_auth_error=False,
+                        raw_response=False):
         """Perform a request against nShift Go.
 
         ``path`` is relative to the base URL (``/v1/...``). ``basic_auth``
@@ -304,6 +327,10 @@ class NshiftApi(models.AbstractModel):
         there means the credentials are wrong and is reported as
         ``NshiftAuthError``. Everywhere else a 401/403 is re-raised after the
         retry without blame, because the token may have just expired.
+
+        ``raw_response`` returns the ``requests.Response`` itself instead of
+        decoding JSON — for the document-data endpoint, which answers with
+        the file bytes. Errors are still raised the same way.
         """
         url = '%s%s' % (self._get_base_url(), path)
         response = None
@@ -335,6 +362,17 @@ class NshiftApi(models.AbstractModel):
             raise NshiftApiError(_(
                 "nShift rate limit reached (HTTP 429). Try again in %s seconds."
             ) % (response.headers.get('Retry-After') or 'a few'))
+        if response.status_code in (502, 504):
+            raise NshiftUnclearError(response.status_code, _(
+                "nShift answered HTTP %(status)s on %(method)s %(path)s: "
+                "%(detail)s. The call may have taken effect carrier-side — "
+                "check before trying again."
+            ) % {
+                'status': response.status_code,
+                'method': method,
+                'path': path,
+                'detail': self._nshift_error_detail(response),
+            })
         if response.status_code >= 400:
             raise NshiftApiError(_(
                 "nShift answered HTTP %(status)s on %(method)s %(path)s: %(detail)s"
@@ -344,6 +382,8 @@ class NshiftApi(models.AbstractModel):
                 'path': path,
                 'detail': self._nshift_error_detail(response),
             })
+        if raw_response:
+            return response
         if not response.content:
             return {}
         try:
@@ -468,5 +508,158 @@ class NshiftApi(models.AbstractModel):
         if isinstance(payload, list):
             return payload
         return payload.get('items') or payload.get('zones') or []
+
+    # ------------------------------------------------------------------
+    # Shipment bookings (tasks 6.3–6.6)
+    # ------------------------------------------------------------------
+    @api.model
+    def _nshift_book_shipment(self, payload):
+        """``POST /v1/shipment-bookings/inline`` — create the booking (D1).
+
+        Returns the ``ShipmentBookingResponse`` dict. A 502/504 raises
+        :class:`NshiftUnclearError`: the booking may exist at the carrier
+        and the caller must mark it unclear rather than retry (D8).
+        """
+        return self._nshift_request(
+            'POST', '/v1/shipment-bookings/inline', json=payload)
+
+    @api.model
+    def _nshift_fetch_booking_documents(self, booking_id, shipment_channel_id=None):
+        """``POST /v1/shipment-bookings/{id}/documents`` — generate/fetch docs.
+
+        Returns the list of document metadata dicts (``id``, ``documentType``,
+        ``contentType``, ``mediaType``, ``pages``).
+        """
+        body = {}
+        if shipment_channel_id:
+            body['shipmentChannelId'] = shipment_channel_id
+        payload = self._nshift_request(
+            'POST',
+            '/v1/shipment-bookings/%s/documents' % quote(booking_id, safe=''),
+            json=body or None,
+        )
+        if isinstance(payload, list):
+            return payload
+        return payload.get('documents') or payload.get('items') or []
+
+    @api.model
+    def _nshift_get_document_data(self, document_id):
+        """``GET /v1/documents/{document-id}/data`` — the raw document bytes.
+
+        Answers with the document body itself (PDF/ZPL/PNG), not JSON, so the
+        request asks for the raw response. Returns the ``requests.Response``
+        so the caller has both ``content`` and ``headers`` (content type).
+        """
+        return self._nshift_request(
+            'GET', '/v1/documents/%s/data' % quote(document_id, safe=''),
+            raw_response=True)
+
+    @api.model
+    def _nshift_get_tracker(self, tracker_id):
+        """``GET /v1/trackers/{tracker-id}`` — current tracking state (7.4)."""
+        return self._nshift_request(
+            'GET', '/v1/trackers/%s' % quote(tracker_id, safe=''))
+
+    @api.model
+    def _nshift_void_tracker(self, tracker_id):
+        """``DELETE /v1/trackers/{tracker-id}`` — void the tracker (6.6).
+
+        The API returns ``204 No Content`` and sets the tracker's status to
+        VOID. A 404 or a 409 means it is already gone/voided — reported as
+        :class:`NshiftNotFoundError` so the caller can answer with a message
+        instead of a traceback.
+        """
+        try:
+            return self._nshift_request(
+                'DELETE', '/v1/trackers/%s' % quote(tracker_id, safe=''))
+        except NshiftApiError as exc:
+            message = str(exc)
+            if 'HTTP 404' in message:
+                raise NshiftNotFoundError(404, message)
+            if 'HTTP 409' in message:
+                raise NshiftNotFoundError(409, message)
+            raise
+
+    # ------------------------------------------------------------------
+    # Event Channels (task 7.1)
+    # ------------------------------------------------------------------
+    @api.model
+    def _nshift_create_event_channel(self, name, topics, webhook_url):
+        """``POST /v1/event-channels`` — subscribe to events (D5).
+
+        ``webhook.secret`` is generated by nShift on creation and is
+        readOnly; it comes back in the response and is stored through the
+        keykeep hook (design.md D6), never in the database.
+        """
+        payload = {
+            'name': name,
+            'topics': list(topics),
+            'webhook': {'url': webhook_url},
+        }
+        return self._nshift_request(
+            'POST', '/v1/event-channels', json=payload)
+
+    @api.model
+    def _nshift_get_event_channels(self):
+        """``GET /v1/event-channels`` — the existing event channels."""
+        payload = self._nshift_request('GET', '/v1/event-channels')
+        if isinstance(payload, list):
+            return payload
+        return payload.get('items') or payload.get('eventChannels') or []
+
+    # ------------------------------------------------------------------
+    # Webhook secret — keykeep is the store on production (design.md D6)
+    # ------------------------------------------------------------------
+    @api.model
+    def _get_nshift_webhook_secret(self):
+        """Return the Event Channel webhook secret used to verify signatures.
+
+        **This is the webhook secret hook.** keykeep is the system of record
+        on production (credential purpose ``nshift_webhook_secret``); it is
+        never written to ``ir.config_parameter`` or to a field. Returns
+        ``False`` when no secret is configured.
+        """
+        if 'keykeep.credential' not in self.env:
+            return False
+        keykeep = self.env['keykeep.credential'].sudo()
+        credential = keykeep.search(
+            [('purpose', '=', 'nshift_webhook_secret')], limit=1)
+        if not credential:
+            return False
+        try:
+            return credential._read_encrypted('key_value', system=True) or False
+        except Exception:  # noqa: BLE001 - a broken credential must not crash the call
+            _logger.warning(
+                "Could not read the nShift webhook secret from keykeep.",
+                exc_info=True)
+            return False
+
+    @api.model
+    def _store_nshift_webhook_secret(self, secret):
+        """Persist the webhook secret nShift handed back on channel creation.
+
+        **This is the webhook secret write hook.** On production the secret goes
+        into keykeep (credential purpose ``nshift_webhook_secret``). When
+        keykeep is not installed the secret is returned to the caller instead
+        of being written to the database; the caller (the event channel
+        setup) reports that so the operator can paste it into the store.
+        Returns True when the secret was stored.
+        """
+        if not secret:
+            return False
+        if 'keykeep.credential' not in self.env:
+            return False
+        keykeep = self.env['keykeep.credential'].sudo()
+        credential = keykeep.search(
+            [('purpose', '=', 'nshift_webhook_secret')], limit=1)
+        if credential:
+            credential._store_encrypted('key_value', secret, system=True)
+            return True
+        keykeep.create({
+            'name': 'nShift Event Channel webhook secret',
+            'purpose': 'nshift_webhook_secret',
+            'key_value': secret,
+        })
+        return True
 
 # vim:expandtab:smartindent:tabstop=4:softtabstop=4:shiftwidth=4:

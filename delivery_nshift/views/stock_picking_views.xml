@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Booking button on the transfer form: only on a ready transfer with
+         an nShift delivery method and no booking yet. The button goes after
+         the last existing header button, the way stock_delivery adds its
+         "Send to Shipper". -->
+    <record id="view_picking_form_nshift" model="ir.ui.view">
+        <field name="name">stock.picking.form.nshift</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="/form/header/button[last()]" position="after">
+                <button name="action_nshift_book"
+                        type="object"
+                        string="Book with nShift"
+                        class="oe_highlight"
+                        invisible="not nshift_is_ready_to_book"/>
+            </xpath>
+            <xpath expr="//group[@name='other_infos']" position="inside">
+                <field name="nshift_is_ready_to_book" invisible="1"/>
+                <field name="nshift_transport_id"
+                       invisible="not nshift_transport_id"/>
+                <field name="nshift_tracking_status"
+                       invisible="not nshift_transport_id"/>
+                <field name="nshift_serial"
+                       invisible="not nshift_transport_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Booking column in the transfer list. -->
+    <record id="vpicktree_nshift" model="ir.ui.view">
+        <field name="name">stock.picking.list.nshift</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.vpicktree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='state']" position="after">
+                <field name="nshift_tracking_status" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

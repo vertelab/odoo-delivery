@@ -46,6 +46,18 @@
                                         string="Test Connection"
                                         class="btn-secondary"/>
                             </div>
+                            <div class="mt8">
+                                <button name="button_nshift_create_event_channel"
+                                        type="object"
+                                        string="Create Event Channel"
+                                        class="btn-secondary"/>
+                            </div>
+                            <div class="text-muted">
+                                The Event Channel posts tracking events to
+                                <code>/nshift/webhook</code>. The webhook secret
+                                nShift returns is stored in keykeep
+                                (<code>nshift_webhook_secret</code>).
+                            </div>
                         </div>
                     </setting>
                 </block>
