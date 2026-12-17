@@ -238,7 +238,7 @@ class GridCategory(models.Model):
         Returns ``{'created': int, 'updated': int, 'deleted': int}``: the rows
         this call created, kept in place and removed. Re-running the same call
         keeps the same records (``created`` and ``deleted`` are 0), which is
-        what makes the nShift price sync safe to repeat.
+        what makes a shipping integration's price sync safe to repeat.
         """
         rule.ensure_one()
         wanted = self._normalize_condition_rows(conditions)
