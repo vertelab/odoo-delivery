@@ -1,0 +1,6 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_grid_condition_user,grid.condition user,model_grid_condition,sales_team.group_sale_salesman,1,0,0,0
+access_grid_condition_manager,grid.condition manager,model_grid_condition,sales_team.group_sale_manager,1,1,1,1
+access_grid_condition_system,grid.condition system,model_grid_condition,base.group_system,1,1,1,1
+access_grid_category_user,grid.category user,model_grid_category,sales_team.group_sale_salesman,1,0,0,0
+access_grid_category_manager,grid.category manager,model_grid_category,sales_team.group_sale_manager,1,1,1,1

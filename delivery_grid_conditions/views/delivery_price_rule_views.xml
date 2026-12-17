@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Conditions are edited on the price rule's own form. The carrier's
+         Pricing page lists `price_rule_ids` through Odoo's default editable
+         list, so a "Conditions" column next to the rule name is what the user
+         sees without opening each rule. -->
+    <record id="view_delivery_price_rule_form" model="ir.ui.view">
+        <field name="name">delivery.price.rule.form.conditions</field>
+        <field name="model">delivery.price.rule</field>
+        <field name="inherit_id" ref="delivery.view_delivery_price_rule_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[1]" position="after">
+                <group string="Conditions" name="grid_conditions">
+                    <field name="condition_ids" nolabel="1">
+                        <list string="Conditions" editable="bottom">
+                            <field name="name" readonly="1"/>
+                            <field name="parameter"/>
+                            <field name="operator"/>
+                            <field name="value"/>
+                        </list>
+                    </field>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

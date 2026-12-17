@@ -46,7 +46,10 @@ Nothing in this module knows about any shipping carrier.
     'maintainer': 'Vertel AB',
     'repository': 'https://github.com/vertelab/odoo-delivery',
     'depends': ['delivery'],
-    'data': [],
+    'data': [
+        'security/ir.model.access.csv',
+        'views/delivery_price_rule_views.xml',
+    ],
     'application': False,
     'installable': True,
     'auto_install': False,
