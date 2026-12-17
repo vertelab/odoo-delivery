@@ -11,21 +11,23 @@
             </field>
         </record>
 
-        <template id="payment_delivery" name="Home Delivery Carrier" inherit_id="delivery_carrier_data.payment_delivery">
-            <xpath expr="//t[@t-if='delivery.pickup_location']" position="replace">
-                  <t t-if="delivery.home_delivery">
-                      <span>
-                          <t t-raw="delivery.carrier_data"/>
-                      </span>
-                  </t>
+        <!-- PORT 17.0 -> 18.0 (2026-12-17):
+             Mallen website_sale.payment_delivery finns inte längre, och
+             delivery_carrier_data.payment_delivery pekar nu på
+             website_sale.address_on_payment med
+             order.pickup_location_data (dict) som ankar (commit c7fb01c).
+             Den gamla xpathen //t[@t-if='delivery.pickup_location'] finns
+             därför inte kvar → ParseError vid modulinstallation.
 
-                  <t t-if="delivery.pickup_location">
-                      <span>
-                          <t t-raw="delivery.carrier_data"/>
-                      </span>
-                  </t>
-            </xpath>
-        </template>
+             Template-overriden behövs inte längre: delivery_carrier_data
+             renderar redan order.pickup_location_data['carrier_data'] i
+             address_on_payment, och denna moduls _carrier_data() (i
+             models/delivery.py) fyller samma fält med hemleverans-
+             adresslistan när carrier.home_delivery är satt.
+             Lämnat bort istället för att uppfinna ett ankare som kan
+             glida isär igen. -->
+
+<!--        <template id="payment_delivery" name="Home Delivery Carrier" inherit_id="delivery_carrier_data.payment_delivery">-->
 
 <!--        <template id="payment" name="Hide Billing Details" inherit_id="website_sale.payment">-->
 <!--            <xpath expr="//div[@id='wrap']/div[hasclass('oe_website_sale')]/div[hasclass('row')]/div[hasclass('oe_cart')]/div[hasclass('card')]" position="attributes">-->
