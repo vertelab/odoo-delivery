@@ -72,34 +72,34 @@
                     <notebook>
                         <page string="Shipment products">
                             <field name="line_ids" readonly="1">
-                                <tree string="Shipment products">
+                                <list string="Shipment products">
                                     <field name="image" widget="image" class="oe_avatar float-start" options="{'size': [50, 50]}" string='' nolabel="1" />
                                     <field name="partner_id" string="Transport company" />
                                     <field name="carrier_id" string="Transport product" />
                                     <field name="arrival_time" />
                                     <field name="price" />
                                     <button name="choose_product" string="Choose" type="object" icon="fa-archive" />
-                                </tree>
+                                </list>
                             </field>
                         </page>
                         <page string="Packages">
                             <field name="pack_ids" readonly="0">
-                                <tree string="Packages" editable="bottom">
+                                <list string="Packages" editable="bottom">
                                     <field name="pack_id" count="Number of packages" />
                                     <field name="weight" sum="Total Weight" avg="Average Weight" />
                                     <field name="height" readonly="1" />
                                     <field name="width" readonly="1" />
                                     <field name="length" readonly="1" />
-                                </tree>
+                                </list>
                             </field>
                         </page>
                         <page string="Products">
                             <field name="move_lines" readonly="1">
-                                <tree string="Comodities">
+                                <list string="Comodities">
                                     <field name="move_id" />
                                     <field name="name" />
                                     <field name="description" />
-                                </tree>
+                                </list>
                             </field>
                         </page>
                         <page string="Booking">
