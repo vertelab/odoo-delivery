@@ -125,6 +125,21 @@ class NshiftBookingCase(TransactionCase):
         self.patch(type(self.api), '_nshift_send', recorder)
         return recorder
 
+    def _book_expecting_user_error(self, picking):
+        """Call book_picking() expecting UserError, WITHOUT a savepoint.
+
+        Odoo 18's ``assertRaises`` wraps the call in a savepoint that is
+        rolled back when the exception is raised (odoo/tests/common.py
+        ``_assertRaises``). That would throw away the ``nshift.transport``
+        row book_picking() writes *before* the API call — the very row the
+        502/504/400 tests must inspect. A plain try/except keeps the writes.
+        """
+        try:
+            self.env['nshift.booking'].book_picking(picking)
+        except UserError as exc:
+            return exc
+        self.fail('book_picking() did not raise UserError')
+
     def _company_partner(self):
         partner = self.env.company.partner_id
         partner.write({
@@ -147,7 +162,8 @@ class NshiftBookingCase(TransactionCase):
         self._company_partner()
         product = self.env['product.product'].create({
             'name': 'Booked Product',
-            'type': 'product',
+            'type': 'consu',
+            'is_storable': True,
             'weight': 1.5,
         })
         move = self.env['stock.move'].create({
@@ -328,8 +344,7 @@ class NshiftBookingCase(TransactionCase):
             FakeResponse(200, {'accessToken': 'tok-1', 'expiresAt': _future_ms()}),
             FakeResponse(504, {'message': 'gateway timeout'}),
         ])
-        with self.assertRaises(UserError):
-            self.env['nshift.booking'].book_picking(picking)
+        self._book_expecting_user_error(picking)
         transport = self.env['nshift.transport'].search(
             [('picking_id', '=', picking.id)], limit=1)
         self.assertTrue(transport)
@@ -349,8 +364,7 @@ class NshiftBookingCase(TransactionCase):
             FakeResponse(200, {'accessToken': 'tok-1', 'expiresAt': _future_ms()}),
             FakeResponse(502, {'message': 'bad gateway'}),
         ])
-        with self.assertRaises(UserError):
-            self.env['nshift.booking'].book_picking(picking)
+        self._book_expecting_user_error(picking)
         transport = self.env['nshift.transport'].search(
             [('picking_id', '=', picking.id)], limit=1)
         self.assertEqual(transport.state, 'unclear')
@@ -362,8 +376,7 @@ class NshiftBookingCase(TransactionCase):
             FakeResponse(200, {'accessToken': 'tok-1', 'expiresAt': _future_ms()}),
             FakeResponse(400, {'message': 'bad request'}),
         ])
-        with self.assertRaises(UserError):
-            self.env['nshift.booking'].book_picking(picking)
+        self._book_expecting_user_error(picking)
         transport = self.env['nshift.transport'].search(
             [('picking_id', '=', picking.id)], limit=1)
         self.assertEqual(transport.state, 'error')
@@ -396,7 +409,8 @@ class NshiftBookingCase(TransactionCase):
         self.assertEqual(document.document_id, 'doc-1')
         self.assertTrue(document.attachment_id)
         self.assertEqual(document.attachment_id.mimetype, 'application/pdf')
-        self.assertEqual(document.attachment_id.datas, b'%PDF-1.4 test')
+        # ``datas`` reads back base64; compare the decoded raw bytes.
+        self.assertEqual(document.attachment_id.raw, b'%PDF-1.4 test')
         self.assertEqual(document.attachment_id.res_model, 'nshift.transport')
         self.assertEqual(document.attachment_id.res_id, transport.id)
 

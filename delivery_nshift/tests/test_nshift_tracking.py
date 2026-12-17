@@ -192,7 +192,9 @@ class NshiftTrackingCase(TransactionCase):
 
     def test_signature_is_over_the_raw_bytes(self):
         """Re-serialised JSON changes the bytes and fails the HMAC."""
-        raw = b'{"eventId": "ev-1", "topic": "TRACKER"}'
+        # Non-canonical formatting (no space after ':' / ',') is what makes
+        # the raw bytes differ from json.dumps(json.loads(raw)).
+        raw = b'{"eventId":"ev-1","topic":"TRACKER"}'
         signature = hmac.new(
             WEBHOOK_SECRET.encode(), raw, hashlib.sha256).hexdigest()
         reserialised = json.dumps(json.loads(raw)).encode()

@@ -261,7 +261,9 @@ class NshiftBooking(models.AbstractModel):
         attachment = self.env['ir.attachment'].sudo().create({
             'name': filename,
             'type': 'binary',
-            'datas': data,
+            # _nshift_get_document_data() returns the raw document bytes
+            # (PDF/ZPL/PNG), not base64 — use ``raw``, not ``datas``.
+            'raw': data,
             'res_model': 'nshift.transport',
             'res_id': transport.id,
             'mimetype': self._document_mimetype(content_type),
