@@ -250,6 +250,9 @@ class NshiftPriceSync(models.AbstractModel):
             'list_price': 0.0,
             'nshift_option_name': self._option_name(option),
         })
+        price_note = self._option_price_note(option)
+        if price_note:
+            values['nshift_price_note'] = price_note
         return values
 
     def _option_enabled(self, option):
@@ -288,6 +291,21 @@ class NshiftPriceSync(models.AbstractModel):
             # show, and a 0.0 rule would make a live-price option free.
             return self._amount(self._static_rate_amount(option))
         return self._amount(self._static_rate_amount(option))
+
+    def _option_price_note(self, option):
+        """Why the rule has the price it has, in words (design.md D4/Risks).
+
+        ``carrierRate.enabled`` means the price in Odoo is a fallback and the
+        real price is decided by the carrier at booking; the note says so
+        where the person reading the rule sees it.
+        """
+        carrier_rate = option.get('carrierRate') or {}
+        if carrier_rate.get('enabled'):
+            return _(
+                "Carrier rate enabled: the price is nShift's fallback price. "
+                "The real price is decided by the carrier at booking."
+            )
+        return False
 
     def _static_rate_amount(self, option):
         """The static amount of an option: ``price``/``amount``/a rate list."""

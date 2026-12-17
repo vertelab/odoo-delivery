@@ -46,3 +46,8 @@ class DeliveryPriceRule(models.Model):
              "price rule's own name from its criterion, so the option name "
              "lives here and is what the sync summary reports.",
     )
+    nshift_price_note = fields.Char(
+        string='nShift Price Note', readonly=True, copy=False,
+        help="Why the rule has this price — e.g. that it is nShift's "
+             "fallback price for a carrier-rate delivery option.",
+    )

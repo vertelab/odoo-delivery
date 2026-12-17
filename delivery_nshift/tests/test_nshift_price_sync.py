@@ -326,6 +326,8 @@ class NshiftPriceSyncCase(TransactionCase):
         rule = self.carrier.price_rule_ids
         self.assertEqual(rule.list_base_price, 75.0)
         self.assertEqual(rule.list_price, 0.0)
+        # design.md Risks: the fallback limitation is documented in the UI.
+        self.assertIn('fallback', rule.nshift_price_note.lower())
 
     def test_static_rate_uses_the_rate_price(self):
         """carrierRate disabled -> the option's static price is used."""
