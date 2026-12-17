@@ -135,9 +135,10 @@ class FjQuery(models.TransientModel):
                     if partner:
                         partner_id = partner.id
                     if not partner_id:
-                        image = None
-                        if shipper.find('logo_url').text:
-                            image = requests.get(shipper.find('logo_url').text).content
+                        encoded_image = None
+                        logo_url = shipper.find('logo_url')
+                        if logo_url is not None and logo_url.text:
+                            image = requests.get(logo_url.text).content
                             encoded_image = base64.b64encode(image).decode('utf-8')
                         partner = self.env['res.partner'].create({
                             'fraktjakt_id': shipper.find('id').text,
@@ -145,6 +146,7 @@ class FjQuery(models.TransientModel):
                             # 'supplier': True,
                             'is_company': True,
                             'name': shipper.find('name').text,
+                            'logo_url': logo_url.text if logo_url is not None else False,
                             'image_1920': encoded_image,
                         })
                         partner_id = partner.id

@@ -28,3 +28,4 @@ class Partner(models.Model):
     _inherit = "res.partner"
     
     fraktjakt_id = fields.Char(string='Fraktjakt ID')
+    logo_url = fields.Char(string='Fraktjakt Logo URL')
