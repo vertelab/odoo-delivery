@@ -255,6 +255,31 @@ class GridConditionCase(TransactionCase):
         self.assertEqual(context['PRICE'], 100.0)
         self.assertFalse(context['TO_COUNTRY'])
 
+    def test_get_price_available_puts_the_order_in_the_condition_context(self):
+        """A TO_COUNTRY rule matches through rate_shipment/_get_price_available.
+
+        Odoo's ``_get_price_available(order)`` calls ``_get_price_from_picking()``
+        without handing it the order, so the override puts the order in the
+        context — that is what makes a country condition work when the price
+        is asked for through the normal path.
+        """
+        rule = self._create_rule(base_price=150.0)
+        self._add_condition(rule, 'TO_COUNTRY', '==', 'SE')
+        partner = self.env['res.partner'].create({
+            'name': 'Grid Condition Sweden Partner',
+            'country_id': self.sweden.id,
+        })
+        order = self.env['sale.order'].create({'partner_id': partner.id})
+        self.assertEqual(self.carrier._get_price_available(order), 150.0)
+        # Norwegian destination: the SE rule does not match.
+        norway_partner = self.env['res.partner'].create({
+            'name': 'Grid Condition Norway Partner',
+            'country_id': self.norway.id,
+        })
+        norway_order = self.env['sale.order'].create({'partner_id': norway_partner.id})
+        with self.assertRaises(UserError):
+            self.carrier._get_price_available(norway_order)
+
     def test_condition_context_reads_order_destination_and_origin(self):
         """The order in the context fills to_country and from_country."""
         partner = self.env['res.partner'].create({

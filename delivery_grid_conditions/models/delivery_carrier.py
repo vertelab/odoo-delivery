@@ -37,12 +37,14 @@ from odoo import _, models
 from odoo.exceptions import UserError
 from odoo.tools.safe_eval import safe_eval
 
-#: ``_get_price_from_picking()`` is not handed the destination country or the
-#: number of parcels, so the condition context reads them from the order in
-#: the environment context. ``delivery.carrier.rate_shipment()`` sets
-#: ``order`` (``self.with_context(order=order).__apply_margins``) and so does
-#: the sale-order delivery wizard. A caller with no order gets
-#: ``to_country=False`` and any ``TO_COUNTRY`` condition then fails to match
+#: ``_get_price_from_picking()`` is handed the total, weight, volume and
+#: quantity — not the destination country nor the number of parcels — so the
+#: condition context reads those from the order in the environment context.
+#: ``delivery.carrier._get_price_available(order)`` calls
+#: ``_get_price_from_picking()``; the override below puts ``order`` in the
+#: context for that call, so a caller that just asks for the price of an order
+#: gets the country conditions it expects. A caller with no order at all gets
+#: ``TO_COUNTRY`` unset and any ``TO_COUNTRY`` condition then fails to match
 #: instead of matching by accident.
 CONTEXT_ORDER_KEY = 'order'
 
@@ -116,6 +118,20 @@ class DeliveryCarrier(models.Model):
                          price_dict):
             return False
         return self.env['grid.category'].match_rule(rule, context)
+
+    def _get_price_available(self, order):
+        """Price the order with the order in the condition context.
+
+        Odoo's ``_get_price_available(order)`` computes the totals and calls
+        ``_get_price_from_picking()`` without handing it the order, which is
+        what the destination-country and origin-country conditions need. This
+        is the one place where the order *is* known; it is put in the context
+        for the duration of the call.
+        """
+        return super(
+            DeliveryCarrier,
+            self.with_context(**{CONTEXT_ORDER_KEY: order}),
+        )._get_price_available(order)
 
     def _get_price_from_picking(self, total, weight, volume, quantity, wv=0.):
         price = 0.0
