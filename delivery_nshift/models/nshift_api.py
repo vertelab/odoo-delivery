@@ -410,4 +410,63 @@ class NshiftApi(models.AbstractModel):
         if isinstance(payload, list):
             return payload
         return payload.get('items') or payload.get('carriers') or []
+
+    # ------------------------------------------------------------------
+    # Delivery options and zones (task 5.1)
+    # ------------------------------------------------------------------
+    @api.model
+    def _nshift_get_delivery_options(self, carrier_definition_id=None,
+                                     service_definition_id=None):
+        """``GET /v1/delivery-options`` — the delivery options of the account.
+
+        The carrier/service definition ids narrow the answer to the options
+        of one delivery method when they are set; nShift filters on them or
+        ignores them depending on the account setup, so an unfiltered answer
+        is still filtered client side by ``_nshift_filter_options()``.
+        """
+        params = {}
+        if carrier_definition_id:
+            params['carrierDefinitionId'] = carrier_definition_id
+        if service_definition_id:
+            params['serviceDefinitionId'] = service_definition_id
+        payload = self._nshift_request(
+            'GET', '/v1/delivery-options', params=params or None,
+        )
+        options = payload if isinstance(payload, list) else (
+            payload.get('items') or payload.get('deliveryOptions')
+            or payload.get('options') or [])
+        return self._nshift_filter_options(
+            options, carrier_definition_id, service_definition_id)
+
+    @api.model
+    def _nshift_filter_options(self, options, carrier_definition_id=None,
+                               service_definition_id=None):
+        """Keep the options that belong to the requested definitions.
+
+        An option that answers none of the definition keys is kept — it is
+        the unfiltered answer of an account where the filter is server side.
+        """
+        result = []
+        for option in options or []:
+            option_carrier = (option.get('carrierDefinitionId')
+                              or option.get('carrierDefinition') or '')
+            option_service = (option.get('serviceDefinitionId')
+                              or option.get('serviceDefinition') or '')
+            if carrier_definition_id and option_carrier and \
+                    option_carrier != carrier_definition_id:
+                continue
+            if service_definition_id and option_service and \
+                    option_service != service_definition_id:
+                continue
+            result.append(option)
+        return result
+
+    @api.model
+    def _nshift_get_delivery_option_zones(self):
+        """``GET /v1/delivery-options/zones`` — the zones of the account."""
+        payload = self._nshift_request('GET', '/v1/delivery-options/zones')
+        if isinstance(payload, list):
+            return payload
+        return payload.get('items') or payload.get('zones') or []
+
 # vim:expandtab:smartindent:tabstop=4:softtabstop=4:shiftwidth=4:

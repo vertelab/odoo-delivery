@@ -45,6 +45,7 @@ shipment-channel-id and environment.
     'depends': ['delivery', 'stock_delivery', 'delivery_grid_conditions'],
     'data': [
         'views/res_config_settings_views.xml',
+        'views/delivery_carrier_views.xml',
     ],
     'application': False,
     'installable': True,

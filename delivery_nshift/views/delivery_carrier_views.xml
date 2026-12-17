@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- nShift Go block on the carrier form: the flag plus the two definition
+         ids the booking sends. The block is only visible when is_nshift is
+         set (Odoo 18 evaluates `invisible` as an expression, never attrs). -->
+    <record id="view_delivery_carrier_form_nshift" model="ir.ui.view">
+        <field name="name">delivery.carrier.form.nshift</field>
+        <field name="model">delivery.carrier</field>
+        <field name="inherit_id" ref="delivery.view_delivery_carrier_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='provider_details']" position="inside">
+                <field name="is_nshift"/>
+                <field name="nshift_carrier_definition_id"
+                       invisible="not is_nshift"
+                       placeholder="e.g. POSTNORD_SE"/>
+                <field name="nshift_service_definition_id"
+                       invisible="not is_nshift"
+                       placeholder="e.g. POSTNORD_HOME"/>
+            </xpath>
+            <!-- Price sync: lives on the Pricing page, only for nShift -->
+            <xpath expr="//page[@name='pricing']" position="inside">
+                <div class="mt8" invisible="not is_nshift">
+                    <button name="button_nshift_sync_prices"
+                            type="object"
+                            string="Sync Prices from nShift"
+                            class="btn-primary"/>
+                    <field name="nshift_sync_message"
+                           readonly="1"
+                           class="text-muted"/>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Carrier list: the nShift flag is shown in the list view. -->
+    <record id="view_delivery_carrier_tree_nshift" model="ir.ui.view">
+        <field name="name">delivery.carrier.list.nshift</field>
+        <field name="model">delivery.carrier</field>
+        <field name="inherit_id" ref="delivery.view_delivery_carrier_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='delivery_type']" position="after">
+                <field name="is_nshift" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
