@@ -232,9 +232,10 @@ class delivery_carrier(models.Model):
     def _unifaun_connection_test(self):
         """Test the Unifaun credentials; return ``(ok, message)``.
 
-        Uses the cheap ``GET /partners`` endpoint of the APIConnect REST
-        API. Never raises: a 4xx/5xx or a network error is reported as
-        ``(False, message)`` so the settings button can show it.
+        Uses the cheap ``GET /stored-shipments`` endpoint of the APIConnect
+        REST API (the same endpoint the module books against). Never raises:
+        a 4xx/5xx or a network error is reported as ``(False, message)`` so
+        the settings button can show it.
         """
         url = (self.env['ir.config_parameter'].sudo()
                .get_param('unifaun.url') or '').strip()
@@ -248,7 +249,7 @@ class delivery_carrier(models.Model):
                 "res.company as a fallback).")
         try:
             response = requests.get(
-                url.rstrip('/') + '/partners',
+                url.rstrip('/') + '/stored-shipments',
                 params={'limit': 1},
                 headers={'content-type': 'application/json'},
                 auth=HTTPBasicAuth(username, password),

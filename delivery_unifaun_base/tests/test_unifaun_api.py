@@ -103,10 +103,15 @@ class TestUnifaunConnectionTest(TransactionCase):
     # 4.1 happy path
     # ------------------------------------------------------------------
     def test_connection_ok(self):
-        self.patch_requests([FakeResponse(200, {'content': []})])
+        recorder = self.patch_requests([FakeResponse(200, {'content': []})])
         ok, message = self.carrier._unifaun_connection_test()
         self.assertTrue(ok, message)
         self.assertIn('200', message)
+        # The connection test must hit an endpoint the API actually has.
+        # /partners does not exist (404); /stored-shipments does.
+        self.assertTrue(
+            recorder.calls[0]['url'].endswith('/stored-shipments'),
+            recorder.calls[0]['url'])
 
     # ------------------------------------------------------------------
     # 4.1 401

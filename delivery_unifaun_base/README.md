@@ -50,7 +50,7 @@ The settings fields are shown masked (`password="True"`).
 | Automatic order tracking emails | `unifaun.sendemail` |
 
 Use the **Test connection** button next to the URL to verify the
-credentials (`GET <url>/partners`, reports 401/403 as a failure).
+credentials (`GET <url>/stored-shipments?limit=1`, reports 401/403 as a failure).
 
 ## Porting notes (14.0 → 18.0)
 
