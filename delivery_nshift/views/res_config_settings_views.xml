@@ -37,8 +37,22 @@
                             </div>
                             <div class="text-muted">
                                 clientId/clientSecret are stored in keykeep
-                                (<code>nshift_client_id</code>, <code>nshift_client_secret</code>)
-                                and are not editable here.
+                                (<code>nshift_client_id</code>, <code>nshift_client_secret</code>).
+                                The fields below are a <b>fallback</b> used only
+                                when keykeep is not installed or has no
+                                credential — leave them empty when keykeep is
+                                the source of truth.
+                            </div>
+                            <div class="row mt8">
+                                <label for="nshift_client_id" string="Client ID (fallback)"
+                                       class="col-lg-3 o_light_label"/>
+                                <field name="nshift_client_id" class="oe_inline"/>
+                            </div>
+                            <div class="row mt8">
+                                <label for="nshift_client_secret" string="Client Secret (fallback)"
+                                       class="col-lg-3 o_light_label"/>
+                                <field name="nshift_client_secret" class="oe_inline"
+                                       password="True"/>
                             </div>
                             <div class="mt8">
                                 <button name="button_nshift_connection_test"

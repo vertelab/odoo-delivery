@@ -64,19 +64,37 @@ class ResConfigSettings(models.TransientModel):
     nshift_secret_state = fields.Char(
         string='nShift Client Credentials',
         compute='_compute_nshift_secret_state',
-        help="Whether the clientId/clientSecret pair was found in the "
-             "credential store (keykeep).",
+        help="Whether the clientId/clientSecret pair was found: in keykeep "
+             "(the system of record) or in the res.company fallback fields.",
     )
+
+    # Fallback for a database without keykeep. Stored on res.company so the
+    # value survives the settings form being saved again; the fields are
+    # related here only to expose them in the nShift settings block.
+    nshift_client_id = fields.Char(
+        related='company_id.nshift_client_id', readonly=False,
+        string='nShift Client ID (fallback)',
+        help="Fallback clientId used only when keykeep has no credential "
+             "(purpose nshift_client_id).")
+    nshift_client_secret = fields.Char(
+        related='company_id.nshift_client_secret', readonly=False,
+        string='nShift Client Secret (fallback)',
+        help="Fallback clientSecret used only when keykeep has no credential "
+             "(purpose nshift_client_secret).")
 
     @api.depends('nshift_account_id')
     def _compute_nshift_secret_state(self):
         api_model = self.env['nshift.api']
+        keykeep_pair = api_model._get_nshift_secret_from_keykeep()
         client_id, client_secret = api_model._get_nshift_secret()
         for settings in self:
-            if client_id and client_secret:
+            if not (client_id and client_secret):
+                settings.nshift_secret_state = _('Not configured')
+            elif keykeep_pair != (False, False):
                 settings.nshift_secret_state = _('Configured (keykeep)')
             else:
-                settings.nshift_secret_state = _('Not configured')
+                settings.nshift_secret_state = _(
+                    'Configured (res.company fallback — keykeep has no credential)')
 
     def button_nshift_connection_test(self):
         """Test the connection: token + ``GET /v1/carriers``.

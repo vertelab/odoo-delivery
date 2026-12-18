@@ -94,6 +94,15 @@ def _past_ms(hours=1):
 class NshiftConfigurationCase(TransactionCase):
     """Settings, secret hook and connection test against a mocked API."""
 
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Capture the REAL _get_nshift_secret before setUp() patches it —
+        # the fallback tests re-apply it to exercise the keykeep/res.company
+        # ordering (see _unpatched_api).
+        cls.nshift_api_cls = type(cls.env['nshift.api'])
+        cls._real_get_nshift_secret = cls.nshift_api_cls._get_nshift_secret
+
     def setUp(self):
         super().setUp()
         self.api = self.env['nshift.api']
@@ -137,16 +146,18 @@ class NshiftConfigurationCase(TransactionCase):
         self.assertEqual(self.api._get_environment(), 'PRODUCTION')
 
     def test_settings_expose_no_secret_field(self):
-        """Only the non-secret settings fields exist; no field stores a secret."""
+        """The settings fields, and the fallback pair is not a config_parameter."""
         settings = self.env['res.config.settings']
         nshift_fields = {name: settings._fields[name] for name in settings._fields
                          if name.startswith('nshift_')}
-        # The complete set of nShift settings fields — a new one must be a
-        # deliberate edit of this test, and must not be a secret field.
+        # The complete set of nShift settings fields. A new one must be a
+        # deliberate edit of this test. nshift_client_id/_secret are the
+        # res.company fallback (related fields) — they are NOT stored in
+        # ir.config_parameter, which the assertion below checks.
         self.assertEqual(
             set(nshift_fields),
             {'nshift_account_id', 'nshift_shipment_channel_id', 'nshift_environment',
-             'nshift_secret_state'},
+             'nshift_secret_state', 'nshift_client_id', 'nshift_client_secret'},
         )
         for name, field in nshift_fields.items():
             self.assertFalse(
@@ -155,6 +166,11 @@ class NshiftConfigurationCase(TransactionCase):
             )
         # The credential state field is read-only: a secret cannot be typed in.
         self.assertTrue(nshift_fields['nshift_secret_state'].readonly)
+        # The fallback secret is a related field on res.company, so saving
+        # the settings form cannot write it anywhere else.
+        self.assertEqual(
+            nshift_fields['nshift_client_secret'].related,
+            'company_id.nshift_client_secret')
 
     def test_secret_state_reports_missing_credentials(self):
         """The compute field says 'Not configured' when the hook returns nothing."""
@@ -166,6 +182,65 @@ class NshiftConfigurationCase(TransactionCase):
         """The compute field says 'Configured' when keykeep has the pair."""
         settings = self.env['res.config.settings'].create({'nshift_account_id': 'acc-123'})
         self.assertIn('Configured', settings.nshift_secret_state)
+
+    def test_secret_state_reports_the_fallback_source(self):
+        """When keykeep has nothing and res.company has the pair, the state
+        says it is the fallback (so the operator knows where it came from)."""
+        self.patch(type(self.api), '_get_nshift_secret_from_keykeep',
+                   lambda *a, **kw: (False, False))
+        self.env.company.sudo().write({
+            'nshift_client_id': 'fallback-id',
+            'nshift_client_secret': 'fallback-secret',
+        })
+        settings = self.env['res.config.settings'].create({'nshift_account_id': 'acc-123'})
+        self.assertIn('fallback', settings.nshift_secret_state)
+
+    # ------------------------------------------------------------------
+    # 2.1b The fallback in _get_nshift_secret()
+    # ------------------------------------------------------------------
+    def _unpatched_api(self):
+        """An nshift.api whose _get_nshift_secret is the REAL implementation.
+
+        setUp() patches _get_nshift_secret on the class to a fixed pair.
+        The fallback tests must exercise the ordering inside the real
+        method, so they re-patch it back to the original and patch
+        _get_nshift_secret_from_keykeep (the keykeep source) instead.
+        """
+        cls = type(self.api)
+        self.patch(cls, '_get_nshift_secret', self._real_get_nshift_secret)
+        return self.env['nshift.api']
+
+    def test_keykeep_wins_over_the_fallback(self):
+        """keykeep has the pair -> the res.company fallback is not used."""
+        self.env.company.sudo().write({
+            'nshift_client_id': 'fallback-id',
+            'nshift_client_secret': 'fallback-secret',
+        })
+        api = self._unpatched_api()
+        self.patch(type(api), '_get_nshift_secret_from_keykeep',
+                   lambda *a, **kw: ('kk-id', 'kk-secret'))
+        self.assertEqual(api._get_nshift_secret(), ('kk-id', 'kk-secret'))
+
+    def test_fallback_is_used_when_keykeep_has_nothing(self):
+        """keykeep has nothing -> the res.company pair is returned."""
+        self.env.company.sudo().write({
+            'nshift_client_id': 'fallback-id',
+            'nshift_client_secret': 'fallback-secret',
+        })
+        api = self._unpatched_api()
+        self.patch(type(api), '_get_nshift_secret_from_keykeep',
+                   lambda *a, **kw: (False, False))
+        self.assertEqual(api._get_nshift_secret(),
+                         ('fallback-id', 'fallback-secret'))
+
+    def test_fallback_returns_false_pair_when_nothing_is_configured(self):
+        """No keykeep and no fallback fields -> (False, False)."""
+        self.env.company.sudo().write({
+            'nshift_client_id': False, 'nshift_client_secret': False})
+        api = self._unpatched_api()
+        self.patch(type(api), '_get_nshift_secret_from_keykeep',
+                   lambda *a, **kw: (False, False))
+        self.assertEqual(api._get_nshift_secret(), (False, False))
 
     # ------------------------------------------------------------------
     # 2.2 Token fetch and cache

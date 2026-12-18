@@ -159,13 +159,34 @@ class NshiftApi(models.AbstractModel):
 
         **This is the secret hook.** keykeep is the system of record on
         production, where the pair is stored as the credentials with purpose
-        ``nshift_client_id`` and ``nshift_client_secret``. This method is the
-        only place in the module that knows where the secret comes from: a
-        deployment whose credential store looks different (environment file,
-        vault) overrides it. The secret is never written to
-        ``ir.config_parameter`` or to a field.
+        ``nshift_client_id`` and ``nshift_client_secret``.
+
+        FALLBACK: when keykeep is not installed (or has no credential), the
+        pair is read from ``res.company.nshift_client_id`` /
+        ``nshift_client_secret`` instead. Those fields exist so a stage or
+        development database without keykeep can still talk to nShift — the
+        settings form has them under nShift Go. keykeep always wins when
+        both are configured.
+
+        The secret is never written to ``ir.config_parameter``.
 
         Returns ``(False, False)`` when no credential is configured.
+        """
+        keykeep_pair = self._get_nshift_secret_from_keykeep()
+        if keykeep_pair != (False, False):
+            return keykeep_pair
+        company = self.env.company.sudo()
+        client_id = (company.nshift_client_id or '').strip() or False
+        client_secret = (company.nshift_client_secret or '').strip() or False
+        return client_id, client_secret
+
+    @api.model
+    def _get_nshift_secret_from_keykeep(self):
+        """The keykeep credential pair, or ``(False, False)``.
+
+        Separated from ``_get_nshift_secret()`` so the fallback path can be
+        tested by patching one method (and so the keykeep read — with its
+        audit entry — is not attempted twice).
         """
         if 'keykeep.credential' not in self.env:
             return False, False
