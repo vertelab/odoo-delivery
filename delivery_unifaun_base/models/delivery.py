@@ -837,7 +837,10 @@ class stock_picking(models.Model):
     def unifaun_receiver_contact(self, receiver, current_values):
         """Contact info for the receiver record. Default is just to add the contact name, but could change phone number, email etc."""
         contact_data = {}
-        if hasattr(self, 'sale_id'):
+        # ``hasattr(self, 'sale_id')`` is always True on Odoo 18 (sale_stock
+        # defines sale_id on stock.picking), so it must be tested for a real
+        # sale record — otherwise the contact becomes False.
+        if self.sale_id and self.sale_id.partner_id:
             contact_data['contact'] = self.sale_id.partner_id.name
         return contact_data
         
@@ -896,18 +899,14 @@ class stock_picking(models.Model):
         receiver_record.update(self.unifaun_receiver_contact(receiver, receiver_record))
         sender_record = self.unifaun_sender_record(sender)
         sender_record.update(self.unifaun_sender_contact(sender, sender_record))
-        receiver_contact_info = self.partner_id
-        sender_contact_info = self.picking_type_id.warehouse_id.sender_contact_id
         rec = {
             
             'sender': sender_record,
-            'contact': sender_contact_info and sender_contact_info.id or None,
             'senderPartners': [{
                 'id': self.carrier_id.unifaun_sender or '',
                 'custNo': self.carrier_id.unifaun_customer_no or '',
             }],
             'receiver': receiver_record,
-            'contact': receiver_contact_info and receiver_contact_info.id or None,
             'service': {
                 'id': self.carrier_id.unifaun_service_code or '',
             },

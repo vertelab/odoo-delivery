@@ -299,3 +299,115 @@ class TestUnifaunNshiftExclusivity(TransactionCase):
             self.skipTest('delivery_nshift is not installed')
         with self.assertRaises(Exception):
             self.carrier.write({'is_nshift': True})
+
+
+class TestUnifaunStoredShipmentPayload(TransactionCase):
+    """The stored-shipment payload must match the Unifaun API contract.
+
+    Regression for the duplicate top-level ``contact`` key: two entries in the
+    same dict meant the sender contact was always clobbered, and the value was
+    a raw ``res.partner`` id (int) where the API expects an address-party
+    string. The shipment object has no top-level ``contact`` field.
+    """
+
+    TOP_LEVEL_FIELDS = {
+        'sender', 'receiver', 'service', 'parcels', 'orderNo',
+        'senderReference', 'receiverReference', 'senderPartners', 'options',
+        'returnPart', 'returnShipment',
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.icp = cls.env['ir.config_parameter'].sudo()
+        cls.product = cls.env['product.product'].create({
+            'name': 'Unifaun Payload Product',
+            'type': 'consu',
+            'is_storable': True,
+        })
+        cls.partner = cls.env['res.partner'].create({
+            'name': 'Payload Customer',
+            'street': 'Payloadgatan 1',
+            'city': 'Stockholm',
+            'zip': '11122',
+            'country_id': cls.env.ref('base.se').id,
+        })
+        cls.carrier = cls.env['delivery.carrier'].create({
+            'name': 'Unifaun Payload Carrier',
+            'is_unifaun': True,
+            'delivery_type': 'fixed',
+            'product_id': cls.env['product.product'].create({
+                'name': 'Payload Delivery Product',
+                'type': 'service',
+            }).id,
+        })
+
+    def setUp(self):
+        super().setUp()
+        self.icp.set_param('unifaun.url', 'https://api.unifaun.com/rs-extapi/v1')
+        self.patch(type(self.carrier), '_get_unifaun_secret',
+                   lambda self: ('key', 'pass'))
+
+    def _make_done_picking(self):
+        pt = self.env.ref('stock.picking_type_out')
+        location_stock = self.env.ref('stock.stock_location_stock')
+        location_customers = self.env.ref('stock.stock_location_customers')
+        picking = self.env['stock.picking'].create({
+            'picking_type_id': pt.id,
+            'partner_id': self.partner.id,
+            'location_id': location_stock.id,
+            'location_dest_id': location_customers.id,
+            'carrier_id': self.carrier.id,
+        })
+        self.env['stock.move'].create({
+            'product_id': self.product.id,
+            'product_uom_qty': 1,
+            'name': self.product.name,
+            'location_id': location_stock.id,
+            'location_dest_id': location_customers.id,
+            'picking_id': picking.id,
+        })
+        picking.action_confirm()
+        picking.move_ids.quantity = 1
+        picking.move_ids.picked = True
+        picking._action_done()
+        return picking
+
+    def _capture_payload(self, picking):
+        """Run order_stored_shipment() with a mock that keeps the JSON body."""
+        recorder = RequestsRecorder([FakeResponse(201, {'id': '999'})])
+        self.patch(delivery_module, 'requests', recorder)
+        picking.order_stored_shipment()
+        self.assertTrue(recorder.calls, 'order_stored_shipment made no request')
+        call = recorder.calls[0]
+        self.assertEqual(call['url'].rsplit('/', 1)[-1], 'stored-shipments')
+        import json
+        return json.loads(call['kwargs']['data'])
+
+    def test_payload_has_no_top_level_contact(self):
+        picking = self._make_done_picking()
+        payload = self._capture_payload(picking)
+        self.assertNotIn('contact', payload,
+                         'top-level contact must not be sent')
+
+    def test_payload_keys_match_api_contract(self):
+        picking = self._make_done_picking()
+        payload = self._capture_payload(picking)
+        unknown = set(payload) - self.TOP_LEVEL_FIELDS
+        self.assertFalse(unknown, 'unknown top-level keys: %s' % unknown)
+
+    def test_payload_sends_no_raw_partner_id(self):
+        picking = self._make_done_picking()
+        payload = self._capture_payload(picking)
+        def walk(node, path=''):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    if k == 'contact' and isinstance(v, int):
+                        self.fail('raw int contact in payload at %s: %r' % (path + '/' + k, v))
+                    walk(v, path + '/' + k)
+            elif isinstance(node, list):
+                for x in node:
+                    walk(x)
+        walk(payload)
+        # The receiver party carries the contact name as a string.
+        self.assertIsInstance(payload['receiver'].get('contact'), str)
