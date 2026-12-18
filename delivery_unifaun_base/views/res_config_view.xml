@@ -48,6 +48,10 @@
                                 <div class="mt8">
                                     <field name="unifaun_url"/>
                                 </div>
+                                <div class="mt8">
+                                    <button name="unifaun_connection_test" type="object"
+                                            string="Test connection" class="btn-link"/>
+                                </div>
                             </div>
                         </div>
 

@@ -76,3 +76,27 @@ class ResConfigSettings(models.TransientModel):
             'unifaun_send_email': icp.get_param('unifaun.sendemail', default='1') == '1',
         })
         return res
+
+    def unifaun_connection_test(self):
+        """Return ``{ok, message}`` after testing the Unifaun credentials.
+
+        Calls the APIConnect REST endpoint ``GET <url>/partners`` with the
+        configured Basic-auth pair. A 2xx answer means the credentials are
+        valid; 401/403 means they are wrong; anything else is reported as-is.
+        The result is also shown as a notification so the button gives
+        immediate feedback in the settings form.
+        """
+        self.ensure_one()
+        ok, message = self.env['delivery.carrier']._unifaun_connection_test()
+        notif_type = 'success' if ok else 'danger'
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': _('Unifaun connection test'),
+                'message': message,
+                'type': notif_type,
+                'sticky': not ok,
+                'next': {'type': 'ir.actions.act_window_close'},
+            },
+        }

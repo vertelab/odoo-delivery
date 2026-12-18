@@ -19,7 +19,7 @@
 #
 ##############################################################################
 from odoo import models, fields, api, _
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tools.safe_eval import safe_eval
 import requests
 from requests.auth import HTTPBasicAuth
@@ -63,6 +63,23 @@ class delivery_carrier(models.Model):
     unifaun_print_settings_id = fields.Many2one(comodel_name='delivery.carrier.unifaun.print_settings', string='Unifaun Print Settings')
     unifaun_min_weight = fields.Float(string='Minimum weight per package', help="The minimum weight per package allowed. Lower weights will be set to the minimum value.", default=0.00)
     unifaun_code_id = fields.One2many(comodel_name='res.unifaun.code', inverse_name='carrier_id', string='Package Codes', help="The package codes for this carrier")
+
+    @api.constrains('is_unifaun')
+    def _check_not_both_unifaun_and_nshift(self):
+        """A carrier cannot be both Unifaun and nShift Go.
+
+        The two provider blocks on the carrier form are mutually exclusive:
+        only one of them may be shown. ``is_nshift`` is defined by the
+        separate ``delivery_nshift`` module, so the field is looked up
+        defensively — the constraint is a no-op when that module is absent.
+        """
+        if 'is_nshift' not in self._fields:
+            return
+        for carrier in self:
+            if carrier.is_unifaun and carrier.is_nshift:
+                raise ValidationError(_(
+                    "Delivery method %s cannot be both Unifaun and nShift Go. "
+                    "Pick one provider.") % carrier.name)
 
     #~ unifaun_environment = fields.Selection(string='Environment', selection=[('test', 'Test'), ('prod', 'Production')], default='test')
 
@@ -170,7 +187,6 @@ class delivery_carrier(models.Model):
 
     def unifaun_send(self, method, params=None, payload=None):
         url, req_params = self._unifaun_get_params()
-        _logger.warning(f"victor unifaun_send: {url=}, {req_params=}, {method=}")
         response = requests.post(
             url + '/' + method,
             params=params,
@@ -211,6 +227,44 @@ class delivery_carrier(models.Model):
             return {'status_code': response.status_code,'text': response.text,'response': response}
 
         return response.content
+
+    @api.model
+    def _unifaun_connection_test(self):
+        """Test the Unifaun credentials; return ``(ok, message)``.
+
+        Uses the cheap ``GET /partners`` endpoint of the APIConnect REST
+        API. Never raises: a 4xx/5xx or a network error is reported as
+        ``(False, message)`` so the settings button can show it.
+        """
+        url = (self.env['ir.config_parameter'].sudo()
+               .get_param('unifaun.url') or '').strip()
+        if not url:
+            return False, _("Unifaun URL is not configured.")
+        username, password = self._get_unifaun_secret()
+        if not username or not password:
+            return False, _(
+                "No Unifaun API-key/password configured. Add them under "
+                "Settings → Inventory → Unifaun (stored in keykeep, or in "
+                "res.company as a fallback).")
+        try:
+            response = requests.get(
+                url.rstrip('/') + '/partners',
+                params={'limit': 1},
+                headers={'content-type': 'application/json'},
+                auth=HTTPBasicAuth(username, password),
+                timeout=15,
+            )
+        except Exception as e:  # noqa: BLE001 - report, do not crash the UI
+            _logger.warning("Unifaun connection test failed", exc_info=True)
+            return False, _("Could not reach Unifaun: %s") % e
+        if response.status_code == 401:
+            return False, _("401 Unauthorized — wrong Unifaun API-key or password.")
+        if response.status_code == 403:
+            return False, _("403 Forbidden — the credentials have no access.")
+        if response.status_code < 200 or response.status_code >= 300:
+            return False, _("Unifaun answered %s: %s") % (
+                response.status_code, (response.text or '')[:200])
+        return True, _("Connected to Unifaun (HTTP %s).") % response.status_code
 
 class UnifaunPackageLine(models.Model):
     _name = 'unifaun.package.line'

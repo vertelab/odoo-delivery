@@ -1,0 +1,301 @@
+# -*- coding: utf-8 -*-
+##############################################################################
+#
+#    OpenERP, Open Source Management Solution, third party addon
+#    Copyright (C) 2026- Vertel AB (<http://vertel.se>).
+#
+#    This program is free software: you can redistribute it and/or modify
+#    it under the terms of the GNU Affero General Public License as
+#    published by the Free Software Foundation, either version 3 of the
+#    License, or (at your option) any later version.
+#
+#    This program is distributed in the hope that it will be useful,
+#    but WITHOUT ANY WARRANTY; without even the implied warranty of
+#    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#    GNU Affero General Public License for more details.
+#
+#    You should have received a copy of the GNU Affero General Public License
+#    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+#
+##############################################################################
+"""Tests for the Unifaun HTTP seam (connection test, order, label).
+
+EVERY outbound request is mocked: ``delivery_unifaun_base.models.delivery``
+gets its ``requests`` replaced by a recorder. Odoo's test framework raises
+``BlockedRequest`` on a real outbound request and retries forever, so an
+unmocked test would hang rather than fail.
+"""
+
+from odoo.tests.common import TransactionCase
+
+from odoo.addons.delivery_unifaun_base.models import delivery as delivery_module
+
+
+class FakeResponse:
+    """The ``requests.Response`` surface the Unifaun client actually uses."""
+
+    def __init__(self, status_code=200, payload=None, content=b'PDF'):
+        self.status_code = status_code
+        self._payload = payload
+        self.text = '' if payload is None else str(payload)
+        self.content = content
+
+    def json(self):
+        if self._payload is None:
+            raise ValueError('no JSON in this response')
+        return self._payload
+
+
+class RequestsRecorder:
+    """Stand-in for the module's ``requests`` object."""
+
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def _record(self, method, url, **kwargs):
+        self.calls.append({'method': method, 'url': url, 'kwargs': kwargs})
+        if len(self.responses) > 1:
+            return self.responses.pop(0)
+        return self.responses[0] if self.responses else FakeResponse(200, {})
+
+    def get(self, url, **kwargs):
+        return self._record('get', url, **kwargs)
+
+    def post(self, url, **kwargs):
+        return self._record('post', url, **kwargs)
+
+    def delete(self, url, **kwargs):
+        return self._record('delete', url, **kwargs)
+
+
+class TestUnifaunConnectionTest(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.carrier = cls.env['delivery.carrier'].create({
+            'name': 'Unifaun Test Carrier',
+            'is_unifaun': True,
+            'delivery_type': 'fixed',
+            'product_id': cls.env['product.product'].create({
+                'name': 'Unifaun Test Delivery Product',
+                'type': 'service',
+            }).id,
+        })
+        cls.icp = cls.env['ir.config_parameter'].sudo()
+
+    def setUp(self):
+        super().setUp()
+        self.icp.set_param('unifaun.url', 'https://api.unifaun.com/rs-extapi/v1')
+        self.patch_secret('key', 'pass')
+
+    def patch_secret(self, key, password):
+        self.patch(type(self.carrier), '_get_unifaun_secret',
+                   lambda self: (key, password))
+
+    def patch_requests(self, responses):
+        recorder = RequestsRecorder(responses)
+        self.patch(delivery_module, 'requests', recorder)
+        return recorder
+
+    # ------------------------------------------------------------------
+    # 4.1 happy path
+    # ------------------------------------------------------------------
+    def test_connection_ok(self):
+        self.patch_requests([FakeResponse(200, {'content': []})])
+        ok, message = self.carrier._unifaun_connection_test()
+        self.assertTrue(ok, message)
+        self.assertIn('200', message)
+
+    # ------------------------------------------------------------------
+    # 4.1 401
+    # ------------------------------------------------------------------
+    def test_connection_401(self):
+        self.patch_requests([FakeResponse(401, {'error': 'Unauthorized'})])
+        ok, message = self.carrier._unifaun_connection_test()
+        self.assertFalse(ok)
+        self.assertIn('401', message)
+
+    # ------------------------------------------------------------------
+    # 5.2 missing credential
+    # ------------------------------------------------------------------
+    def test_connection_missing_credential(self):
+        self.patch_secret(False, False)
+        ok, message = self.carrier._unifaun_connection_test()
+        self.assertFalse(ok)
+        self.assertIn('No Unifaun API-key', message)
+
+    # ------------------------------------------------------------------
+    # 5.2 empty unifaun.url
+    # ------------------------------------------------------------------
+    def test_connection_missing_url(self):
+        self.icp.set_param('unifaun.url', '')
+        ok, message = self.carrier._unifaun_connection_test()
+        self.assertFalse(ok)
+        self.assertIn('URL is not configured', message)
+
+    # ------------------------------------------------------------------
+    # 5.2 network error does not raise
+    # ------------------------------------------------------------------
+    def test_connection_network_error_is_reported(self):
+        class Boom:
+            def get(self, *a, **kw):
+                raise ConnectionError('no route')
+            def post(self, *a, **kw):
+                raise ConnectionError('no route')
+            def delete(self, *a, **kw):
+                raise ConnectionError('no route')
+        self.patch(delivery_module, 'requests', Boom())
+        ok, message = self.carrier._unifaun_connection_test()
+        self.assertFalse(ok)
+        self.assertIn('Could not reach Unifaun', message)
+
+    # ------------------------------------------------------------------
+    # 4.1 the settings button returns a notification action
+    # ------------------------------------------------------------------
+    def test_settings_button_returns_notification(self):
+        self.patch_requests([FakeResponse(200, {'content': []})])
+        settings = self.env['res.config.settings'].create({})
+        action = settings.unifaun_connection_test()
+        self.assertEqual(action['type'], 'ir.actions.client')
+        self.assertEqual(action['tag'], 'display_notification')
+        self.assertEqual(action['params']['type'], 'success')
+
+
+class TestUnifaunOrderAndLabel(TransactionCase):
+    """4.2 create_unifaun_order + 4.3 label attachment (mocked HTTP)."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.icp = cls.env['ir.config_parameter'].sudo()
+        cls.product = cls.env['product.product'].create({
+            'name': 'Unifaun Test Product',
+            'type': 'consu',
+            'is_storable': True,
+        })
+        cls.partner = cls.env['res.partner'].create({
+            'name': 'Unifaun Test Customer',
+            'street': 'Testgatan 1',
+            'city': 'Stockholm',
+            'zip': '11122',
+            'country_id': cls.env.ref('base.se').id,
+        })
+        cls.carrier = cls.env['delivery.carrier'].create({
+            'name': 'Unifaun Test Carrier',
+            'is_unifaun': True,
+            'delivery_type': 'fixed',
+            'product_id': cls.env['product.product'].create({
+                'name': 'Unifaun Test Delivery Product',
+                'type': 'service',
+            }).id,
+        })
+
+    def setUp(self):
+        super().setUp()
+        self.icp.set_param('unifaun.url', 'https://api.unifaun.com/rs-extapi/v1')
+        self.patch(type(self.carrier), '_get_unifaun_secret',
+                   lambda self: ('key', 'pass'))
+
+    def _make_done_picking(self):
+        pt = self.env.ref('stock.picking_type_out')
+        location_stock = self.env.ref('stock.stock_location_stock')
+        location_customers = self.env.ref('stock.stock_location_customers')
+        picking = self.env['stock.picking'].create({
+            'picking_type_id': pt.id,
+            'partner_id': self.partner.id,
+            'location_id': location_stock.id,
+            'location_dest_id': location_customers.id,
+            'carrier_id': self.carrier.id,
+        })
+        self.env['stock.move'].create({
+            'product_id': self.product.id,
+            'product_uom_qty': 1,
+            'name': self.product.name,
+            'location_id': location_stock.id,
+            'location_dest_id': location_customers.id,
+            'picking_id': picking.id,
+        })
+        picking.action_confirm()
+        picking.move_ids.quantity = 1
+        picking.move_ids.picked = True
+        picking._action_done()
+        return picking
+
+    # ------------------------------------------------------------------
+    # 4.2 create_unifaun_order creates a unifaun.order on the picking
+    # ------------------------------------------------------------------
+    def test_create_unifaun_order(self):
+        picking = self._make_done_picking()
+        self.assertEqual(picking.state, 'done')
+        action = picking.create_unifaun_order()
+        self.assertTrue(picking.unifaun_id, 'picking has no unifaun order')
+        self.assertEqual(picking.unifaun_id.picking_ids, picking)
+        self.assertEqual(action['res_model'], 'unifaun.order')
+
+    # ------------------------------------------------------------------
+    # 4.2 not done picking is refused
+    # ------------------------------------------------------------------
+    def test_create_unifaun_order_requires_done(self):
+        pt = self.env.ref('stock.picking_type_out')
+        picking = self.env['stock.picking'].create({
+            'picking_type_id': pt.id,
+            'partner_id': self.partner.id,
+            'location_id': self.env.ref('stock.stock_location_stock').id,
+            'location_dest_id': self.env.ref('stock.stock_location_customers').id,
+            'carrier_id': self.carrier.id,
+        })
+        with self.assertRaises(Exception):
+            picking.create_unifaun_order()
+
+    # ------------------------------------------------------------------
+    # 4.3 label download creates a pdf attachment
+    # ------------------------------------------------------------------
+    def test_label_download_creates_pdf_attachment(self):
+        recorder = RequestsRecorder([
+            FakeResponse(200, content=b'%PDF-1.4 fake label'),
+        ])
+        self.patch(delivery_module, 'requests', recorder)
+        attachment = self.carrier.unifaun_download({
+            'description': 'label',
+            'href': 'https://api.unifaun.com/rs-extapi/v1/foo/bar.pdf',
+        })
+        self.assertEqual(attachment.mimetype, 'application/pdf')
+        self.assertTrue(attachment.name.endswith('.pdf'))
+        self.assertTrue(attachment.datas)
+        self.assertEqual(recorder.calls[0]['method'], 'get')
+
+
+class TestUnifaunNshiftExclusivity(TransactionCase):
+    """4.4 the Unifaun and nShift Go blocks never show at the same time."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.carrier = cls.env['delivery.carrier'].create({
+            'name': 'Unifaun Exclusivity Carrier',
+            'is_unifaun': True,
+            'delivery_type': 'fixed',
+            'product_id': cls.env['product.product'].create({
+                'name': 'Unifaun Exclusivity Product',
+                'type': 'service',
+            }).id,
+        })
+
+    def test_unifaun_block_is_gated_on_is_unifaun(self):
+        """The Unifaun page is invisible unless is_unifaun is set."""
+        from lxml import etree
+        view = self.env.ref('delivery.view_delivery_carrier_form')
+        arch = etree.tostring(view._get_combined_arch()).decode()
+        self.assertIn('is_unifaun', arch)
+        # The page carrying the Unifaun fields must be gated, not always shown.
+        self.assertRegex(
+            arch, r'<page[^>]*string="Unifaun"[^>]*invisible="is_unifaun == False"')
+
+    def test_both_flags_rejected_when_nshift_is_installed(self):
+        """is_unifaun + is_nshift is refused when delivery_nshift is present."""
+        if 'is_nshift' not in self.env['delivery.carrier']._fields:
+            self.skipTest('delivery_nshift is not installed')
+        with self.assertRaises(Exception):
+            self.carrier.write({'is_nshift': True})
