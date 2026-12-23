@@ -280,19 +280,19 @@
 
         <record id="delivery_unifaun_base.unifaun_order_email_template" model="mail.template">
             <field name="name">Unifaun Email Template</field>
-            <field name="email_from">${object.company_id and object.company_id.email or ''}</field>
-            <field name="subject">Unifaun ${object.name} tracking link</field>
-            <field name="email_to">${object.partner_id.email or object.partner_id.commercial_partner_id.email}</field>
-            <field name="lang">${object.lang}</field>
+            <field name="email_from">{{ object.company_id.email or '' }}</field>
+            <field name="subject">Unifaun {{ object.name }} tracking link</field>
+            <field name="email_to">{{ object.partner_id.email or object.partner_id.commercial_partner_id.email }}</field>
+            <field name="lang">{{ object.partner_id.lang }}</field>
             <field name="model_id" ref="model_unifaun_order"/>
             <field name="auto_delete" eval="True"/>
             <field name="body_html">
 <![CDATA[
-  <p>Dear ${(object.partner_id.name)},<br/><br/>
+  <p>Dear <t t-out="object.partner_id.name"/>,<br/><br/>
 Click the link below:<br/>
-<a href="${(object.unifaun_track_and_trace_url())}">${(object.unifaun_track_and_trace_url())}</a><br/></p>
+<a t-att-href="object.unifaun_track_and_trace_url()" t-out="object.unifaun_track_and_trace_url()"/><br/></p>
     Regards,<br/>
-    ${(object.company_id.name)}
+    <t t-out="object.company_id.name"/>
 ]]>
             </field>
         </record>

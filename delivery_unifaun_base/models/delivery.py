@@ -729,20 +729,19 @@ class stock_picking(models.Model):
         """Return an URL for Unifaun Track & Trace."""
         # https://www.unifaunonline.se/ufoweb-prod-201812111106/public/SUP/UO/UO-101-TrackandTrace-en.pdf
         # TODO: Add support for regions (what does regions even do?)
-        if self.is_unifaun and self.unifaun_id.shipmentid:
+        if self.is_unifaun and (self.unifaun_shipmentid or self.unifaun_id.shipmentid):
             parameters = {
-                'apiKey': self._get_unifaun_secret()[0],
+                'apiKey': self.carrier_id._get_unifaun_secret()[0],
                 'reference': self.get_unifaun_sender_reference(),
-                'templateId': self.env['ir.config_parameter'].get_param('unifaun.templateid')}
+                'templateId': self.env['ir.config_parameter'].get_param('unifaun.templateid') or ''}
             
             region = 'se'
             lang = self.get_unifaun_language()
             
-            res = 'https://www.unifaunonline.com/ext.uo.%s.%s.track?&%s' % (region, lang, urls.url_encode(parameters).
+            res = 'https://www.unifaunonline.com/ext.uo.%s.%s.track?&%s' % (region, lang, urls.urlencode(parameters).
                                                                             replace('&amp;', '&'))
         else:
             res = ''
-        _logger.warning(f"victor tracking url: {res}")
         return res
 
 
@@ -1007,7 +1006,16 @@ class stock_picking(models.Model):
                 # Could be more than one shipment.
                 if carrier_tracking_ref:
                     carrier_tracking_ref += ', '
-                carrier_tracking_ref += r.get('shipmentNo') or ''
+                # P52 (and other pallet services) leave shipmentNo null and
+                # return the traceable number on the parcel instead.
+                tracking = r.get('shipmentNo')
+                if not tracking:
+                    parcel_nos = [
+                        p.get('parcelNo') for p in (r.get('parcels') or [])
+                        if p.get('parcelNo')
+                    ]
+                    tracking = ', '.join(parcel_nos)
+                carrier_tracking_ref += tracking or ''
                 if unifaun_shipmentid:
                     unifaun_shipmentid += ', '
                 unifaun_shipmentid += r.get('id') or ''
@@ -1024,6 +1032,13 @@ class stock_picking(models.Model):
             self.number_of_packages = parcels
             self.carrier_tracking_ref = carrier_tracking_ref
             self.unifaun_shipmentid = unifaun_shipmentid
+            # Keep the related unifaun order in sync so that the track & trace
+            # URL (built from unifaun.order.shipmentid) works for the order too.
+            if self.unifaun_id and unifaun_shipmentid:
+                self.unifaun_id.write({
+                    'shipmentid': unifaun_shipmentid,
+                    'carrier_tracking_ref': carrier_tracking_ref,
+                })
             # create an attachment
             # TODO: several pdfs?
             for pdf in unifaun_pdfs:
@@ -1046,7 +1061,7 @@ class stock_picking(models.Model):
                 'author_id': self.env['res.users'].browse(self.env.uid).partner_id.id,
                 'res_id': self.id,
                 'model': self._name,
-                'type': 'notification',
+                'message_type': 'notification',
             })
             self.unifaun_send_track_mail_silent()
         else:
@@ -1056,7 +1071,7 @@ class stock_picking(models.Model):
                 'author_id': self.env['res.users'].browse(self.env.uid).partner_id.id,
                 'res_id': self.id,
                 'model': self._name,
-                'type': 'notification',
+                'message_type': 'notification',
             })
         _logger.info(f'Unifaun Order Transport: rec {rec} response {response}')
 
@@ -1099,7 +1114,7 @@ class stock_picking(models.Model):
                     'author_id': self.env['res.users'].browse(self.env.uid).partner_id.id,
                     'res_id': self.id,
                     'model': self._name,
-                    'type': 'notification',
+                    'message_type': 'notification',
                 })
 
 
@@ -1414,15 +1429,15 @@ class UnifaunOrder(models.Model):
         # TODO: Add support for regions (what does regions even do?)
         if self.shipmentid:
             parameters = {
-                'apiKey': self._get_unifaun_secret()[0],
+                'apiKey': self.carrier_id._get_unifaun_secret()[0],
                 'reference': self.get_unifaun_sender_reference(),
-                'templateId': self.env['ir.config_parameter'].get_param('unifaun.templateid')}
+                'templateId': self.env['ir.config_parameter'].get_param('unifaun.templateid') or ''}
 
             region = 'se'
             lang = self.get_unifaun_language()
 
             res = 'https://www.unifaunonline.com/ext.uo.%s.%s.track?&%s' % (
-            region, lang, urls.url_encode(parameters).replace('&amp;', '&'))
+            region, lang, urls.urlencode(parameters).replace('&amp;', '&'))
         else:
             res = ''
         return res
@@ -1560,7 +1575,7 @@ class UnifaunOrder(models.Model):
                 'author_id': self.env['res.users'].browse(self.env.uid).partner_id.id,
                 'res_id': self.id,
                 'model': self._name,
-                'type': 'notification',
+                'message_type': 'notification',
             })
         _logger.info(f'Unifaun Order Transport: rec {rec} response {response}')
 
@@ -1613,7 +1628,6 @@ class UnifaunOrder(models.Model):
                 })
         # printer = PrettyPrinter()
         response = self.carrier_id.unifaun_send('stored-shipments/%s/shipments' % self.stored_shipmentid, None, rec)
-        _logger.warning(f'\n victor response: {response}\n')
         if type(response) == list:
             
             unifaun_shipmentid = []
@@ -1621,8 +1635,15 @@ class UnifaunOrder(models.Model):
             unifaun_pdfs = []
             for r in response:
                 # Could be more than one shipment.
-                if r.get('shipmentNo'):
-                    carrier_tracking_ref.append(r.get('shipmentNo'))
+                tracking = r.get('shipmentNo')
+                if not tracking:
+                    # P52 (and other pallet services) leave shipmentNo null and
+                    # return the traceable number on the parcel instead.
+                    tracking = ', '.join(
+                        p.get('parcelNo') for p in (r.get('parcels') or [])
+                        if p.get('parcelNo'))
+                if tracking:
+                    carrier_tracking_ref.append(tracking)
                 if r.get('id'):
                     unifaun_shipmentid.append(r.get('id'))
                 if r.get('pdfs'):
@@ -1631,15 +1652,12 @@ class UnifaunOrder(models.Model):
             self.shipmentid = ', '.join(unifaun_shipmentid)
             # create an attachment
             # TODO: several pdfs?
-            _logger.warning(f"victor unifaun pdfs: {unifaun_pdfs}")
             for pdf in unifaun_pdfs:
                 attachment = self.carrier_id.unifaun_download(pdf)
-                _logger.warning(f"victor attachment: {attachment}")
                 attachment.write({
                     'res_model': self._name,
                     'res_id': self.id
                 })
-                _logger.warning(f"victor attachment after write: {attachment}")
                 self.env['stock.picking.unifaun.pdf'].create({
                     'name': pdf.get('description'),
                     'href': pdf.get('href'),

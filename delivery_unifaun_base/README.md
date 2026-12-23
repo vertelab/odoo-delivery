@@ -65,3 +65,48 @@ credentials (`GET <url>/stored-shipments?limit=1`, reports 401/403 as a failure)
 * `choose.delivery.package` moved to `stock_delivery` → `depends` updated.
 * `verify=False` removed from outbound requests (TLS verification on).
 * `is_unifaun` and `is_nshift` are mutually exclusive on a carrier.
+* `mail.message` has no `type` field in 18.0 → `message_type='notification'`.
+* Mail template fields: `subject` / `email_from` / `email_to` / `lang` are
+  `inline_template` (`{{ expr }}`), while `body_html` is a `qweb` field
+  (`t-out="..."`). The 14.0 `${...}` syntax left `lang` as the literal
+  `${object.lang}` → *Invalid language code*.
+* `werkzeug.urls.url_encode` does not exist → `urlencode`.
+* `_get_unifaun_secret()` lives on `delivery.carrier` (not `stock.picking`).
+
+## Carrier configuration (live-verified against the Unifaun API)
+
+A carrier needs **all** of these to book successfully:
+
+| Field | Example (P52) | Notes |
+|---|---|---|
+| Service Code | `P52` | must be **licensed** on the account |
+| SenderPartners id | `PLAB` | `partnerData[].id` from the Unifaun sender card |
+| Customer Number | `20913457` | `partnerData[].custNo` — the contract number |
+| Print settings | `laser-a4` | required before Confirm Transport |
+
+The two `senderPartners` values come from the sender record in **Unifaun
+Online → Maintenance → Senders** (partner/agreement data per carrier).
+Without them Unifaun rejects the booking with
+`Party_CustNo, Mandatory value missing`.
+
+Only the service codes licensed on the account work; others return
+`NoLicenseForService`.
+
+### Tracking number
+
+Some services (e.g. **P52**, pallet) return `shipmentNo: null` and put the
+traceable number on the parcel instead (`parcels[].parcelNo`). The module
+falls back to `parcelNo`, so `carrier_tracking_ref` is populated either way.
+
+### Label PDFs
+
+Labels are only returned by `POST /stored-shipments/{id}/shipments` when the
+account holds the **APIConnect** function with the **REST API Print** license
+key (Help → Session → License keys). Without it the shipment is created with
+`status: PRINTED` but `pdfs: []` — no error is raised.
+
+### Track & trace URL
+
+The URL is built from `unifaun_shipmentid` / `unifaun.order.shipmentid`. It
+contains the API key as a query parameter (Unifaun's own contract) — do not
+log it.
