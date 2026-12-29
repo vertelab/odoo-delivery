@@ -21,7 +21,7 @@
 
 {
     'name': 'Delivery: Delivery Unifaun Base',
-    'version': "18.0.0.0.2",
+    'version': "18.0.0.0.3",
     # Version ledger: 14.0 = Odoo version. 1 = Major. Non regressionable code. 2 = Minor. New features that are regressionable. 3 = Bug fixes
     'summary': 'Integrate Delivery with Unifaun Base-module.',
     'category': 'Inventory',
@@ -42,6 +42,7 @@
         'views/delivery_view.xml',
         'views/improved_delivery_view.xml',
         'views/res_config_view.xml',
+        'views/unifaun_webhook_view.xml',
         'security/ir.model.access.csv',
         ],
     'installable': True,

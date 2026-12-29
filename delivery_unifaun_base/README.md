@@ -110,3 +110,108 @@ key (Help → Session → License keys). Without it the shipment is created with
 The URL is built from `unifaun_shipmentid` / `unifaun.order.shipmentid`. It
 contains the API key as a query parameter (Unifaun's own contract) — do not
 log it.
+
+## Webhooks (Order Management API)
+
+Push notifications from Unifaun/nShift live in the **Order Management API**
+(`https://oms.unifaun.com/api`) — *not* in the Shipment API
+(`https://api.unifaun.com/rs-extapi/v1`).
+
+### Authentication
+
+The OMS API does not take Basic auth. The same API-key pair is exchanged for a
+JWT:
+
+    GET https://api.unifaun.com/rs-extapi/v1/sessions/jwt   (HTTP Basic)
+
+The token is valid 12 h and is sent as `Authorization: Bearer <jwt>`. The
+module caches it in process (keyed on db, company and a fingerprint of the
+API-key) for 11 h and retries exactly once on a 401. The token is never
+written to the database and never logged.
+
+### One webhook per subject
+
+`POST /webhooks` takes a **single** `subject` — an enum out of
+`ORDER_CREATED`, `ORDER_UPDATED`, `ORDER_DELETED`, `SHIPMENT_CREATED`. Sending
+a list answers `400 The JSON value could not be converted to
+Oms.Common.Models.Enums.WebhookSubject`. Each webhook also gets its **own**
+`signingSecret` (`whsec_...`), different from the others.
+
+Four subjects therefore mean **four webhooks, four ids and four secrets**. The
+module stores them as `unifaun.webhook` rows (one per subject) under a
+per-company `unifaun.webhook.config` (`token`, `order_channel_ids`,
+`subjects`).
+
+`POST /webhooks` without `orderChannelIds` answers
+`500 Webhook requires at least one order channel`. The Create button resolves
+the channel for you: it prefers the channel named **"Odoo"**, otherwise the
+first enabled channel with `integration == 'custom'`. If the account has none,
+create one in Unifaun (*Order management → Order channels → Create order
+channel → Custom integration*).
+
+### The endpoint
+
+    POST /unifaun/webhook/<company_id>/<token>
+
+- `type='http'` (not `json`): the HMAC covers the **raw** request body, so the
+  body is read before any parsing.
+- Unknown company/token → **404** (a secret is not even looked at).
+- No configured secret, or a signature matching none of the active secrets →
+  **401**, so the failure shows up in Unifaun's delivery log instead of looking
+  like a success.
+- Valid signature → **200** `{"received": true}`, also for test events,
+  unmatched pickings and unknown subjects. Anything else makes Unifaun retry,
+  and a retry cannot succeed for those cases.
+- Duplicate `event_id` → absorbed by the unique constraint inside a savepoint;
+  one row, no side effects.
+
+### Signature verification
+
+    X-Nshift-Signature-256: sha256=<hex>
+    X-Nshift-Timestamp: <unix seconds>
+
+    HMAC-SHA256(key = signingSecret (the whole "whsec_..." string),
+                msg = timestamp + "." + raw_body)
+
+Verified live against a real Unifaun test event. Because the payload `subject`
+cannot be trusted before the signature is checked and every webhook has its own
+secret, the endpoint tries **all** active secrets for the company
+(`unifaun.webhook.config._get_all_secrets()`) and accepts on the first
+`hmac.compare_digest` hit.
+
+Old timestamps are logged but never rejected: Unifaun retries for hours, and a
+replay is harmless because `event_id` is unique.
+
+### Secret storage
+
+Resolution order for a secret:
+
+1. keykeep (purpose `unifaun_webhook_secret`),
+2. `res.company.unifaun_webhook_secret` (`groups='base.group_system'`),
+3. `None`.
+
+Each webhook's own `signing_secret` lives on `unifaun.webhook` with
+`groups='base.group_system'`. Deliberately **no** `ir.config_parameter`
+fallback — the webhook is new, so there is no legacy row to keep working.
+
+### Event handling
+
+| Subject | Status | Effect |
+|---|---|---|
+| `SHIPMENT_CREATED` | `test` | `data.test` is true — stored, no picking touched |
+| `SHIPMENT_CREATED` | `processed` | `data.orderNo` matched a `stock.picking.name` (fallback: `unifaun.order.name`) → `carrier_tracking_ref` set, `unifaun_id.shipmentid` synced |
+| `SHIPMENT_CREATED` | `unmatched` | no match — stored + warning, still HTTP 200 |
+| `ORDER_CREATED` / `ORDER_UPDATED` / `ORDER_DELETED` | `processed` | recorded, no picking touched |
+| anything else | `unknown` | recorded, still HTTP 200 |
+
+Tracking number: `data.shipmentNo`, falling back to the parcels' `parcelNo`
+(P52 and other pallet services leave `shipmentNo` null).
+
+`ORDER_*` subjects only fire once the Order API (`/orders`) is actually used —
+the account has 0 orders today, so those webhooks are created for the day it
+is. Events are listed under **Inventory → Unifaun → Webhook Events**.
+
+### Webhooks do not carry labels
+
+A webhook never contains a PDF. Labels still require the paid **APIConnect**
+function with the **REST API Print** license key (see *Label PDFs* above).

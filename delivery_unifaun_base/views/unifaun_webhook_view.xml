@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="unifaun_webhook_event_list_view" model="ir.ui.view">
+        <field name="name">unifaun.webhook.event.list</field>
+        <field name="model">unifaun.webhook.event</field>
+        <field name="arch" type="xml">
+            <list string="Unifaun Webhook Events" create="0" edit="0">
+                <field name="received_at"/>
+                <field name="subject"/>
+                <field name="status" widget="badge"
+                       decoration-success="status == 'processed'"
+                       decoration-info="status in ('test', 'new')"
+                       decoration-warning="status in ('unmatched', 'unknown')"
+                       decoration-danger="status == 'error'"/>
+                <field name="picking_name"/>
+                <field name="event_id"/>
+                <field name="note"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="unifaun_webhook_event_form_view" model="ir.ui.view">
+        <field name="name">unifaun.webhook.event.form</field>
+        <field name="model">unifaun.webhook.event</field>
+        <field name="arch" type="xml">
+            <form string="Unifaun Webhook Event" create="0" edit="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="event_id"/>
+                            <field name="subject"/>
+                            <field name="received_at"/>
+                            <field name="status"/>
+                        </group>
+                        <group>
+                            <field name="picking_id"/>
+                            <field name="picking_name"/>
+                        </group>
+                    </group>
+                    <group string="Payload">
+                        <field name="payload" nolabel="1" colspan="2"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="unifaun_webhook_event_search_view" model="ir.ui.view">
+        <field name="name">unifaun.webhook.event.search</field>
+        <field name="model">unifaun.webhook.event</field>
+        <field name="arch" type="xml">
+            <search string="Unifaun Webhook Events">
+                <field name="event_id"/>
+                <field name="subject"/>
+                <field name="picking_name"/>
+                <filter name="unmatched" string="Unmatched"
+                        domain="[('status', '=', 'unmatched')]"/>
+                <filter name="test" string="Test events"
+                        domain="[('status', '=', 'test')]"/>
+                <group>
+                    <filter name="group_by_status" string="Status"
+                            context="{'group_by': 'status'}"/>
+                    <filter name="group_by_subject" string="Subject"
+                            context="{'group_by': 'subject'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_unifaun_webhook_event" model="ir.actions.act_window">
+        <field name="name">Webhook Events</field>
+        <field name="res_model">unifaun.webhook.event</field>
+        <field name="type">ir.actions.act_window</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="unifaun_webhook_event_search_view"/>
+    </record>
+
+    <menuitem
+        id="menu_unifaun_webhook_event"
+        action="action_unifaun_webhook_event"
+        name="Webhook Events"
+        parent="menu_stock_unifaun"
+        sequence="20"/>
+
+</odoo>

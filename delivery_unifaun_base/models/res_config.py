@@ -38,6 +38,58 @@ class ResCompany(models.Model):
         groups='base.group_system',
         help="Unifaun Online password. Used as a fallback when keykeep has no "
              "unifaun_password credential.")
+    unifaun_webhook_secret = fields.Char(
+        string='Unifaun Webhook Secret',
+        groups='base.group_system',
+        help="HMAC signing secret (signingSecret, whsec_...) for the Unifaun "
+             "webhook. Fallback when keykeep has no unifaun_webhook_secret "
+             "credential. Never written to ir.config_parameter.")
+    unifaun_webhook_token = fields.Char(
+        string='Unifaun Webhook Token',
+        compute='_compute_unifaun_webhook_token',
+        help="Token used in the webhook endpoint path (mirrors the config row).")
+
+    def _compute_unifaun_webhook_token(self):
+        Config = self.env['unifaun.webhook.config'].sudo()
+        for company in self:
+            config = Config.search([('company_id', '=', company.id)], limit=1)
+            company.unifaun_webhook_token = config.token or False
+
+    def _get_unifaun_webhook_secret(self):
+        """Return the webhook signing secret, or ``None``.
+
+        Resolution order (mirrors the API-key hook):
+
+        1. keykeep — the system of record on production, credential with
+           purpose ``unifaun_webhook_secret``.
+        2. ``res.company.unifaun_webhook_secret`` — fallback for stage/dev.
+
+        Deliberately **no** ``ir.config_parameter`` fallback: the webhook is
+        new, so there is no legacy row to keep working.
+        """
+        self.ensure_one()
+        keykeep_secret = self._get_unifaun_webhook_secret_from_keykeep()
+        if keykeep_secret:
+            return keykeep_secret
+        secret = (self.unifaun_webhook_secret or '').strip()
+        return secret or None
+
+    def _get_unifaun_webhook_secret_from_keykeep(self):
+        """The keykeep signing secret, or ``None``."""
+        if 'keykeep.credential' not in self.env:
+            return None
+        credential = self.env['keykeep.credential'].sudo().search(
+            [('purpose', '=', 'unifaun_webhook_secret')], limit=1)
+        if not credential:
+            return None
+        try:
+            value = credential._read_encrypted('key_value', system=True)
+        except Exception:  # noqa: BLE001 - a broken credential must not crash
+            _logger.warning(
+                "Could not read the Unifaun webhook secret from keykeep.",
+                exc_info=True)
+            return None
+        return (value or '').strip() or None
 
 
 class ResConfigSettings(models.TransientModel):
@@ -50,6 +102,13 @@ class ResConfigSettings(models.TransientModel):
     unifaun_receiver_name_method = fields.Selection(string='Receiver Name', selection=[('default', 'Own Name'), ('parent', 'Parent'), ('commercial', 'Commercial Partner')], help="Method for choosing receivers name on shipping labels.")
     unifaun_template_id = fields.Char(string='Template id')
     unifaun_send_email = fields.Boolean(string='Automatic order tracking emails')
+    unifaun_webhook_endpoint = fields.Char(
+        string='Webhook endpoint', readonly=True,
+        help="The URL to give Unifaun (Order Management → Webhooks).")
+    unifaun_webhook_id = fields.Char(
+        string='Webhook id', help="The webhook id in Unifaun.")
+    unifaun_webhook_active = fields.Boolean(
+        string='Webhook active', help="A webhook is registered in Unifaun.")
     
     def set_values(self):
         res = super(ResConfigSettings, self).set_values()
@@ -68,12 +127,19 @@ class ResConfigSettings(models.TransientModel):
     def get_values(self):
         res = super(ResConfigSettings, self).get_values()
         icp = self.env['ir.config_parameter'].sudo()
+        config = self.env['unifaun.webhook.config'].sudo().search(
+            [('company_id', '=', self.env.company.id)], limit=1)
         res.update({
             'unifaun_url': icp.get_param('unifaun.url', default='https://api.unifaun.com/rs-extapi/v1'),
             'unifaun_package_contents': icp.get_param('unifaun.parcel_description', default='Goods'),
             'unifaun_receiver_name_method': icp.get_param('unifaun.receiver_name_method', default='default'),
             'unifaun_template_id': icp.get_param('unifaun.templateid', default=''),
             'unifaun_send_email': icp.get_param('unifaun.sendemail', default='1') == '1',
+            'unifaun_webhook_endpoint': config._get_endpoint_url() if config else False,
+            'unifaun_webhook_id': ','.join(
+                w.webhook_id for w in config.webhook_ids if w.webhook_id
+            ) if config else False,
+            'unifaun_webhook_active': bool(config and config.webhook_ids),
         })
         return res
 
@@ -100,3 +166,127 @@ class ResConfigSettings(models.TransientModel):
                 'next': {'type': 'ir.actions.act_window_close'},
             },
         }
+
+    # ------------------------------------------------------------------
+    # Webhook buttons (Unifaun Order Management API)
+    # ------------------------------------------------------------------
+    def _get_webhook_config(self):
+        self.ensure_one()
+        return self.env['unifaun.webhook.config']._get_for_company(self.env.company)
+
+    def _notify(self, title, message, notif_type='info', sticky=False):
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': title,
+                'message': message,
+                'type': notif_type,
+                'sticky': sticky,
+                'next': {'type': 'ir.actions.act_window_close'},
+            },
+        }
+
+    def unifaun_webhook_create(self):
+        """Create one Unifaun webhook per configured subject.
+
+        The Order Management API takes a single ``subject`` per webhook and
+        returns a per-webhook ``signingSecret``, so four subjects means four
+        webhooks.
+        """
+        self.ensure_one()
+        config = self._get_webhook_config()
+        Oms = self.env['unifaun.oms.client']
+        ok, channels = Oms._oms_list_order_channels()
+        if not ok:
+            raise UserError(_(
+                "Could not read the Unifaun order channels: %s") % channels)
+        channel_id = self._pick_order_channel(channels)
+        if not channel_id:
+            raise UserError(_(
+                "No Unifaun order channel found. Create one in Unifaun "
+                "(Order management → Order channels → Create order channel → "
+                "Custom integration) and try again."))
+
+        config.write({'order_channel_ids': channel_id})
+        url = config._get_endpoint_url()
+        label = self.env.company.name
+        created, failed = [], []
+        for subject in config._get_subject_list():
+            ok, result = Oms._oms_create_webhook(url, subject, [channel_id], label)
+            if not ok:
+                failed.append("%s: %s" % (subject, result))
+                continue
+            config.write({'webhook_ids': [(0, 0, {
+                'subject': subject,
+                'webhook_id': result.get('id'),
+                'signing_secret': result.get('signingSecret'),
+                'label': label,
+            })]})
+            created.append("%s=%s" % (subject, result.get('id')))
+        if failed:
+            return self._notify(
+                _('Unifaun webhooks'),
+                _("%s created, %s failed: %s") % (
+                    len(created), len(failed), '; '.join(failed)),
+                notif_type='danger', sticky=True)
+        return self._notify(
+            _('Unifaun webhooks'),
+            _("Created %s webhooks.") % len(created), notif_type='success')
+
+    def unifaun_webhook_test(self):
+        """Ask Unifaun to deliver a test event to every stored webhook."""
+        self.ensure_one()
+        config = self._get_webhook_config()
+        Oms = self.env['unifaun.oms.client']
+        webhooks = config.webhook_ids.filtered('webhook_id')
+        if not webhooks:
+            return self._notify(
+                _('Unifaun webhooks'), _("No webhooks to test."),
+                notif_type='warning')
+        results = []
+        for webhook in webhooks:
+            ok, result = Oms._oms_test_webhook(webhook.webhook_id)
+            results.append("%s: %s" % (
+                webhook.subject,
+                _("sent") if ok else result))
+        return self._notify(
+            _('Unifaun webhooks'), '; '.join(results), notif_type='info')
+
+    def unifaun_webhook_delete(self):
+        """Delete every stored webhook in Unifaun and forget it locally."""
+        self.ensure_one()
+        config = self._get_webhook_config()
+        Oms = self.env['unifaun.oms.client']
+        removed, failed = [], []
+        for webhook in config.webhook_ids:
+            if webhook.webhook_id:
+                ok, result = Oms._oms_delete_webhook(webhook.webhook_id)
+                if not ok:
+                    failed.append("%s: %s" % (webhook.subject, result))
+                    continue
+            removed.append(webhook.subject)
+        if failed:
+            return self._notify(
+                _('Unifaun webhooks'),
+                _("Deleted %s, failed: %s") % (
+                    len(removed), '; '.join(failed)),
+                notif_type='danger', sticky=True)
+        config.write({'webhook_ids': [(5, 0, 0)]})
+        return self._notify(
+            _('Unifaun webhooks'),
+            _("Deleted %s webhooks.") % len(removed), notif_type='success')
+
+    def _pick_order_channel(self, channels):
+        """The channel named 'Odoo', else the first enabled custom channel."""
+        results = (channels or {}).get('results') or channels or []
+        if isinstance(results, dict):
+            results = [results]
+        for channel in results:
+            if (channel.get('name') or '').strip().lower() == 'odoo':
+                return channel.get('id')
+        for channel in results:
+            if channel.get('isEnabled') and (
+                    channel.get('integration') or '') == 'custom':
+                return channel.get('id')
+        return False

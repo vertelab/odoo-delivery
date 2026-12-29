@@ -87,6 +87,38 @@
                                 </div>
                             </div>
                         </div>
+
+                        <div class="col-12 col-lg-6 o_setting_box" id="unifaun_webhook">
+                            <div class="o_setting_left_pane">
+                                <field name="unifaun_webhook_active" readonly="1"/>
+                            </div>
+                            <div class="o_setting_right_pane">
+                                <label for="unifaun_webhook_active"/>
+                                <div class="text-muted">
+                                    Receive push events from Unifaun (Order Management API).
+                                    One webhook per subject, each with its own signing secret.
+                                </div>
+                                <div class="mt8">
+                                    <label for="unifaun_webhook_endpoint"/>
+                                    <field name="unifaun_webhook_endpoint" readonly="1"/>
+                                </div>
+                                <div class="mt8 text-muted" invisible="not unifaun_webhook_active">
+                                    <label for="unifaun_webhook_id"/>
+                                    <field name="unifaun_webhook_id" readonly="1"/>
+                                </div>
+                                <div class="mt8">
+                                    <button name="unifaun_webhook_create" type="object"
+                                            string="Create webhooks" class="btn-secondary"/>
+                                    <button name="unifaun_webhook_test" type="object"
+                                            string="Test webhooks" class="btn-secondary"
+                                            invisible="not unifaun_webhook_active"/>
+                                    <button name="unifaun_webhook_delete" type="object"
+                                            string="Delete webhooks" class="btn-secondary"
+                                            invisible="not unifaun_webhook_active"
+                                            confirm="Delete the Unifaun webhooks? Unifaun stops sending events."/>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </xpath>
             </field>
