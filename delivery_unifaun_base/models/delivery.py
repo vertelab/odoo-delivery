@@ -38,6 +38,52 @@ _logger = logging.getLogger(__name__)
 
 READ_ONLY_STATES = {'done': [('readonly', True)], 'sent': [('readonly', True)], 'cancel': [('readonly', True)]}
 
+#: A Unifaun party is rejected outright by the API when these are empty
+#: ("Mandatory value missing.") or unusable ("Invalid ZIP code").
+PARTY_REQUIRED_ADDRESS_FIELDS = ('street', 'zip', 'city')
+
+
+def unifaun_check_party_address(party, role):
+    """Raise a readable error if a party cannot be sent to Unifaun.
+
+    Without this the API answers ``status: INVALID`` with one
+    ``Mandatory value missing`` row per missing field and the shipment is
+    created but dead. Failing before the call is a far better message.
+    """
+    missing = []
+    for field_name in PARTY_REQUIRED_ADDRESS_FIELDS:
+        if not (getattr(party, field_name, '') or '').strip():
+            missing.append(field_name)
+    if not party.country_id:
+        missing.append('country')
+    if missing:
+        raise UserError(_(
+            "%s address is incomplete (%s is missing on %s). "
+            "Unifaun requires street, zip, city and country on both parties.") % (
+            role, ', '.join(missing), party.display_name))
+
+
+def unifaun_clean_reference(value):
+    """Never send the literal string 'false' to Unifaun.
+
+    ``self.name`` is False on a hand-made Unifaun order, and ``str(False)``
+    in an f-string / json dumps gives ``'false'`` — which the API stores as a
+    real reference (they saw ``orderNo: 'false'`` and ``reference: 'false'``).
+    """
+    if not value or value is False:
+        return ''
+    text = str(value).strip()
+    return '' if text.lower() in ('false', 'none') else text
+
+
+def unifaun_check_parcels(parcels):
+    """A shipment without parcels is rejected by Unifaun (no weight)."""
+    if not parcels:
+        raise UserError(_(
+            "There are no parcels to send. Add a package (with weight) to "
+            "the order before ordering the transport."))
+
+
 class ResUnifaunCode(models.Model): 
     _name = 'res.unifaun.code'
     _description = 'Unifaun Code'
@@ -661,7 +707,7 @@ class stock_picking(models.Model):
         return translate.get(self.partner_id.lang,'gb') 
     
     def get_unifaun_sender_reference(self):
-        return self.name 
+        return unifaun_clean_reference(self.name)
     
     @api.depends(
         'move_ids.state',
@@ -899,6 +945,14 @@ class stock_picking(models.Model):
         receiver_record.update(self.unifaun_receiver_contact(receiver, receiver_record))
         sender_record = self.unifaun_sender_record(sender)
         sender_record.update(self.unifaun_sender_contact(sender, sender_record))
+        unifaun_check_party_address(sender, _('Sender'))
+        unifaun_check_party_address(receiver, _('Recipient'))
+        parcels = self.unifaun_get_parcel_data()
+        unifaun_check_parcels(parcels)
+        if not self.carrier_id.unifaun_service_code:
+            raise UserError(_(
+                "Carrier %s has no Unifaun service code configured.")
+                % self.carrier_id.name)
         rec = {
             
             'sender': sender_record,
@@ -910,9 +964,10 @@ class stock_picking(models.Model):
             'service': {
                 'id': self.carrier_id.unifaun_service_code or '',
             },
-            'parcels': self.unifaun_get_parcel_data(),
-            'orderNo': self.name,
-            'senderReference': self.get_unifaun_sender_reference(),
+            'parcels': parcels,
+            'orderNo': unifaun_clean_reference(self.name),
+            'senderReference': unifaun_clean_reference(
+                self.get_unifaun_sender_reference()),
             #~ "receiverReference": "receiver ref 345",
             #~ "options": [{
                 #~ "message": "This is order number 123",
@@ -1145,7 +1200,16 @@ class UnifaunOrder(models.Model):
         help="""*[group]: Waiting for pickings to be completed.""")
     name = fields.Char(
         string='Reference',
-        copy=False)
+        copy=False,
+        required=True,
+        default=lambda self: self._unifaun_order_default_name(),
+        help="Sent to Unifaun as orderNo. Required — an empty name was sent "
+             "as the literal string 'false'.")
+
+    @api.model
+    def _unifaun_order_default_name(self):
+        """A sequence number, so a hand-made order gets a reference too."""
+        return self.env['ir.sequence'].next_by_code('unifaun.order') or '/'
     partner_id = fields.Many2one(
         comodel_name='res.partner',
         string='Recipient',
@@ -1195,6 +1259,7 @@ class UnifaunOrder(models.Model):
         default=lambda self: self.env.company.id)
     date = fields.Datetime(
         string='Date',
+        default=fields.Datetime.now,
         help="The planned date of the delivery",
         tracking=True
     )
@@ -1406,7 +1471,7 @@ class UnifaunOrder(models.Model):
         return packages
 
     def get_unifaun_sender_reference(self):
-        return self.name
+        return unifaun_clean_reference(self.name)
 
     def set_unifaun_status(self, statuses):
         if self.status_ids:
@@ -1515,6 +1580,14 @@ class UnifaunOrder(models.Model):
         receiver_record.update(self.unifaun_receiver_contact(self.partner_id, receiver_record))
         sender_record = self.unifaun_sender_record(self.sender_partner_id)
         sender_record.update(self.unifaun_sender_contact(self.sender_partner_id, sender_record))
+        unifaun_check_party_address(self.sender_partner_id, _('Sender'))
+        unifaun_check_party_address(self.partner_id, _('Recipient'))
+        parcels = self.package_ids.get_parcel_values()
+        unifaun_check_parcels(parcels)
+        if not self.carrier_id.unifaun_service_code:
+            raise UserError(_(
+                "Carrier %s has no Unifaun service code configured.")
+                % self.carrier_id.name)
         rec = {
             'sender': sender_record,
             'senderPartners': [{
@@ -1525,9 +1598,10 @@ class UnifaunOrder(models.Model):
             'service': {
                 'id': self.carrier_id.unifaun_service_code or '',
             },
-            'parcels': self.package_ids.get_parcel_values(),
-            'orderNo': self.name,
-            'senderReference': self.get_unifaun_sender_reference(),
+            'parcels': parcels,
+            'orderNo': unifaun_clean_reference(self.name),
+            'senderReference': unifaun_clean_reference(
+                self.get_unifaun_sender_reference()),
             'returnShipment': False,
             'returnPart': sender_record,
             # ~ "receiverReference": "receiver ref 345",

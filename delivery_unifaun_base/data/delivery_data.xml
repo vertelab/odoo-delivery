@@ -88,5 +88,16 @@
             <field name="value">test</field>
         </record>
 
+        <!-- A hand-made Unifaun order had an empty name, which was sent to
+             Unifaun as orderNo 'false'. The name is now required and defaults
+             to a sequence number. -->
+        <record id="seq_unifaun_order" model="ir.sequence">
+            <field name="name">Unifaun Order</field>
+            <field name="code">unifaun.order</field>
+            <field name="prefix">UO/</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
     </data>
 </odoo>
