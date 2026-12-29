@@ -167,3 +167,34 @@ class TestUnifaunWebhookEvents(TransactionCase):
         url = self.config._get_endpoint_url()
         self.assertIn('/unifaun/webhook/%s/%s' % (
             self.company.id, self.config.token), url)
+
+    # -- subject normalisation ---------------------------------------------
+    def test_camel_case_subject_is_normalised(self):
+        """The payload says 'ShipmentCreated'; the enum is SHIPMENT_CREATED."""
+        Event = self.env['unifaun.webhook.event']
+        self.assertEqual(
+            Event._normalize_subject('ShipmentCreated'), 'SHIPMENT_CREATED')
+        self.assertEqual(
+            Event._normalize_subject('SHIPMENT_CREATED'), 'SHIPMENT_CREATED')
+        self.assertEqual(
+            Event._normalize_subject('OrderCreated'), 'ORDER_CREATED')
+        self.assertEqual(
+            Event._normalize_subject('OrderDeleted'), 'ORDER_DELETED')
+        self.assertEqual(Event._normalize_subject(''), '')
+        self.assertEqual(Event._normalize_subject(None), '')
+
+    def test_payload_subject_from_live_probe_is_recognised(self):
+        """Exact shape of the live Unifaun test event must not be 'unknown'."""
+        event = self.env['unifaun.webhook.event']._process_payload(
+            self.config, self._payload(
+                'evt_camel', subject='ShipmentCreated', data={'test': True}))
+        self.assertEqual(event.subject, 'SHIPMENT_CREATED')
+        self.assertEqual(event.status, 'test')
+
+    def test_live_payload_with_tracking_is_processed(self):
+        event = self.env['unifaun.webhook.event']._process_payload(
+            self.config, self._payload(
+                'evt_camel_track', subject='ShipmentCreated',
+                data={'orderNo': 'NO/SUCH/PICKING', 'shipmentNo': 'SMOKE123'}))
+        self.assertEqual(event.subject, 'SHIPMENT_CREATED')
+        self.assertEqual(event.status, 'unmatched')

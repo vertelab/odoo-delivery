@@ -218,7 +218,8 @@ class UnifaunWebhookEvent(models.Model):
         # stored and visible, without colliding with real events.
         event_id = (payload.get('id') or payload.get('eventId') or
                     'test-%s' % uuid.uuid4().hex)
-        subject = payload.get('subject') or ''
+        raw_subject = payload.get('subject') or ''
+        subject = self._normalize_subject(raw_subject)
         data = payload.get('data') or {}
 
         status, picking, note = self._classify(subject, data)
@@ -242,8 +243,28 @@ class UnifaunWebhookEvent(models.Model):
         return event
 
     @api.model
+    def _normalize_subject(self, subject):
+        """Normalise a payload subject to the subscription enum form.
+
+        The **subscription** enum is ``SHIPMENT_CREATED`` but the **payload**
+        carries ``ShipmentCreated`` (verified live 2026-12-29). Both spellings —
+        and anything in between — are mapped to the canonical form.
+        """
+        if not subject:
+            return ''
+        # CamelCase -> SNAKE_CASE, then upper.
+        out = []
+        for i, ch in enumerate(subject):
+            if ch.isupper() and i and not subject[i - 1].isupper() \
+                    and subject[i - 1] != '_':
+                out.append('_')
+            out.append(ch)
+        return ''.join(out).replace(' ', '_').replace('-', '_').upper()
+
+    @api.model
     def _classify(self, subject, data):
         """Decide the status, the matching picking and a note."""
+        subject = self._normalize_subject(subject)
         if subject == 'SHIPMENT_CREATED':
             if data.get('test'):
                 return 'test', None, _("Test event from Unifaun.")
