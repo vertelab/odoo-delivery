@@ -31,15 +31,10 @@
                     <button name="order_stored_shipment" string="Order Transport" class="oe_highlight" type="object" invisible="(state not in ('group', 'draft') or shipmentid != False)" />
                     <button name="confirm_stored_shipment" string="Confirm Transport" class="oe_highlight" type="object" invisible="((state != 'sent' or stored_shipmentid == False) or shipmentid != False)" />
                     <button name="delete_stored_shipment" string="Delete" type="object" invisible="(state not in ('sent', 'error') or stored_shipmentid == False)" />
-                    <field name="state" widget="statusbar" statusbar_visible="draft,sent,done" statusbar_colors="{&quot;error&quot;:&quot;red&quot;,&quot;cancel&quot;:&quot;red&quot;,&quot;sent&quot;:&quot;blue&quot;}"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,sent,done"/>
                 </header>
                 <sheet>
-                    <div class="oe_right oe_button_box">
-<!--
-                        <button name="do_partial_open_barcode" groups="stock.group_stock_user" type="object" class="oe_stock_scan_button" invisible="(pack_operation_exist == True or state not in ('assigned', 'partially_available'))"><img src="/stock/static/src/img/scan.png" class="oe_stock_scan_image oe_stock_scan_image_btn"/></button>
-                        <button name="open_barcode_interface" groups="stock.group_stock_user" type="object" class="oe_stock_scan_button" invisible="(pack_operation_exist == False or state not in ('assigned', 'partially_available'))"><img src="/stock/static/src/img/scan.png" class="oe_stock_scan_image oe_stock_scan_image_btn"/></button>
--->
-                    </div>
+                    <div class="oe_button_box" name="button_box"/>
                     <h1>
                         <field name="name" class="oe_inline"/>
                     </h1>
@@ -52,7 +47,7 @@
                             <label for="stored_shipmentid" />
                             <div>
                                 <field name="stored_shipmentid" />
-                                <button name="delete_stored_shipment" class="oe_right" string="Delete" type="object" invisible="stored_shipmentid == False" />
+                                <button name="delete_stored_shipment" string="Delete" type="object" invisible="stored_shipmentid == False" />
                             </div>
                             <field name="shipmentid" />
                         </group>
@@ -61,7 +56,7 @@
                             <field name="sender_contact_id"/>
                             <field name="date"/>
                             <field name="weight"/>
-                            <field name="company_id" groups="base.group_multi_company" widget="selection"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
                         </group>
                     </group>
                     <notebook>
@@ -93,10 +88,7 @@
                         </page>
                     </notebook>
                 </sheet>
-                <div class="oe_chatter">
-                    <field name="message_follower_ids" widget="mail_followers"/>
-                    <field name="message_ids" widget="mail_thread"/>
-                </div>
+                <chatter/>
                 </form>
             </field>
         </record>

@@ -138,7 +138,7 @@
                     <label for="unifaun_stored_shipmentid" />
                     <div>
                         <field name="unifaun_stored_shipmentid" />
-                        <button name="delete_stored_shipment" class="oe_right" string="Delete" type="object" invisible="unifaun_stored_shipmentid == False" />
+                        <button name="delete_stored_shipment" string="Delete" type="object" invisible="unifaun_stored_shipmentid == False" />
                     </div>
                     <field name="unifaun_shipmentid" />
                     <field name="is_unifaun" invisible="1" />
