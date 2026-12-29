@@ -118,7 +118,17 @@ class UnifaunWebhookConfig(models.Model):
         return config
 
     def _get_endpoint_url(self):
-        """The HTTPS URL Unifaun should POST to."""
+        """The HTTPS URL Unifaun should POST to.
+
+        Built from ``web.base.url`` — the standard Odoo mechanism for "the
+        URL this database is reachable at".
+
+        Watch out when a stage database is cloned from production: the
+        parameter keeps the production URL unless it is corrected, so the
+        URL printed here can point at a host that does not serve this
+        instance. Fix ``web.base.url`` in the stage database rather than
+        hard-coding a URL in the module.
+        """
         self.ensure_one()
         base = (self.env['ir.config_parameter'].sudo()
                 .get_param('web.base.url') or '').rstrip('/')
