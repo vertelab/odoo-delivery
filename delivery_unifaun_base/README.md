@@ -82,7 +82,7 @@ A carrier needs **all** of these to book successfully:
 | Service Code | `P52` | must be **licensed** on the account |
 | SenderPartners id | `PLAB` | `partnerData[].id` from the Unifaun sender card |
 | Customer Number | `20913457` | `partnerData[].custNo` — the contract number |
-| Print settings | `laser-a4` | required before Confirm Transport |
+| Print settings | `thermo-190` | required before Confirm Transport — see *Label PDFs* |
 
 The two `senderPartners` values come from the sender record in **Unifaun
 Online → Maintenance → Senders** (partner/agreement data per carrier).
@@ -91,6 +91,57 @@ Without them Unifaun rejects the booking with
 
 Only the service codes licensed on the account work; others return
 `NoLicenseForService`.
+
+### PostNord service codes
+
+All 33 codes are shipped as `delivery.carrier` records (data file, all
+active so the admin can pick them). The account was probed live for every
+one of them (2026-12-30):
+
+| Group | Codes | Live result |
+|---|---|---|
+| **Books today** | `P52`, `P18`, `P17`, `P19`, `P19BOX` | `READY` — these five have `unifaun_sender = PLAB` / `unifaun_customer_no = 20913457` set and are proven end to end |
+| **No customer number** | `BREVPOST`, `BREVPOSTINT`, `BEXPD`, `BREV`, `BREKD`, `BREKEX`, `BREKDR`, `BREKI`, `BVAL`, `P34`, `PUE`, `PUENO`, `PUA` | `CustNoNotMandatory` — the account has no agreement for these; the Letter services reject a customer number and still demand one |
+| **No license** | `P31`, `DPD`, `PNL330`, `P15`, `P14` | `NoLicenseForService` (P15/P14 additionally `NoRoute`) — the carriers existed before the service codes were added |
+| **No route** | `P17DPD`, `P91`, `P18DPD`, `P24`, `P20`, `P24DPD`, `P84`, `P83`, `P88CR`, `P19DPD` | `NoRoute` (and `SmsOrEmailMandatory` for the return services) |
+
+The account has exactly one `partnerData` entry on the sender card
+(sender 1549052, `PLAB` / `20913457`), which is why the other agreements
+cannot be created from here — they have to be ordered from Unifaun/nShift
+support.
+
+### Readable booking errors
+
+`POST /stored-shipments` answers **HTTP 201** with `status: INVALID` and a
+list of `statuses` error rows. That response used to be stored as a dead
+stored shipment with the raw JSON in the chatter.
+
+Now `unifaun_raise_on_invalid()` raises a `UserError` **instead of storing
+anything**, with the carrier name, a headline naming the actual problem,
+and one row per error including the raw code and a translated explanation:
+
+```
+Unifaun could not book this shipment.
+
+Carrier: PostNord - Brev
+
+The Unifaun account has no customer number (agreement) for this carrier.
+Add the customer number on the sender card in Unifaun Online, or order the
+agreement from Unifaun/nShift support.
+
+CustNoNotMandatory (Party_CustNo): The user has no customer number for this carrier.
+    -> The Unifaun account has no customer number (agreement) ...
+```
+
+The message code map (`UNIFAUN_ACCOUNT_ERRORS`) covers
+`NoLicenseForService`, `CustNoNotMandatory`, `NoRoute`, `Mandatory`,
+`MaxPerimeter`, `MaxSumLengthWidthHeight`, `MaxCircumferencePlusLength`,
+`MaximumFlt`, `MinimumWeightLimit`, `SmsOrEmailMandatory`,
+`SelectSMSorEmail`, `Illegal`, `InvalidContentsForPartyField`,
+`CanNotSendFromZipcode` and `InvalidZipCode`. An account-level code
+(`NoLicenseForService` / `CustNoNotMandatory`) is promoted to the headline
+because it explains the other rows. Unknown codes still produce a row with
+the raw text.
 
 ### Tracking number
 

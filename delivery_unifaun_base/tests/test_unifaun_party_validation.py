@@ -148,3 +148,90 @@ class TestUnifaunPartyValidation(TransactionCase):
         with self.assertRaises(UserError) as ctx:
             order.order_stored_shipment()
         self.assertIn('service code', str(ctx.exception))
+
+
+class TestUnifaunInvalidResponse(TransactionCase):
+    """The API's ``status: INVALID`` used to be swallowed.
+
+    ``POST /stored-shipments`` answers HTTP 201 with ``status: INVALID`` and a
+    list of error rows. The dead stored shipment was stored and the admin had
+    to read the raw JSON. Now the booking raises a readable error naming the
+    actual problem (missing agreement, missing license, wrong destination).
+    """
+
+    def test_license_error_names_the_license(self):
+        from odoo.addons.delivery_unifaun_base.models.delivery import (
+            unifaun_format_statuses)
+        headline, rows = unifaun_format_statuses([
+            {'type': 'error', 'messageCode': 'NoLicenseForService',
+             'message': 'License for service is missing.'},
+        ])
+        self.assertIn('no license for this service', headline)
+        self.assertEqual(len(rows), 1)
+        self.assertIn('NoLicenseForService', rows[0])
+        self.assertIn('Unifaun/nShift support', rows[0])
+
+    def test_custno_error_names_the_agreement(self):
+        from odoo.addons.delivery_unifaun_base.models.delivery import (
+            unifaun_format_statuses)
+        headline, rows = unifaun_format_statuses([
+            {'type': 'error', 'messageCode': 'CustNoNotMandatory',
+             'message': 'The user has no customer number for this carrier.'},
+        ])
+        self.assertIn('customer number', headline)
+        self.assertIn('CustNoNotMandatory', rows[0])
+
+    def test_account_error_is_preferred_as_headline(self):
+        """A licence problem explains the other rows, so it leads."""
+        from odoo.addons.delivery_unifaun_base.models.delivery import (
+            unifaun_format_statuses)
+        headline, rows = unifaun_format_statuses([
+            {'type': 'error', 'messageCode': 'NoRoute',
+             'message': 'Service unavailable to the selected destination.'},
+            {'type': 'error', 'messageCode': 'NoLicenseForService',
+             'message': 'License for service is missing.'},
+        ])
+        self.assertIn('no license', headline)
+        self.assertEqual(len(rows), 2)
+        self.assertIn('NoRoute', rows[0])
+        self.assertIn('NoLicenseForService', rows[1])
+
+    def test_unknown_code_still_produces_a_row(self):
+        from odoo.addons.delivery_unifaun_base.models.delivery import (
+            unifaun_format_statuses)
+        headline, rows = unifaun_format_statuses([
+            {'type': 'error', 'messageCode': 'SomethingNew',
+             'message': 'Unexpected.', 'field': 'Party_Zip'},
+        ])
+        self.assertEqual(headline, 'Unifaun rejected the booking.')
+        self.assertIn('SomethingNew (Party_Zip)', rows[0])
+
+    def test_no_errors_returns_empty(self):
+        from odoo.addons.delivery_unifaun_base.models.delivery import (
+            unifaun_format_statuses)
+        self.assertEqual(unifaun_format_statuses([]), ('', []))
+        self.assertEqual(unifaun_format_statuses(
+            [{'type': 'info', 'messageCode': 'X'}]), ('', []))
+
+    def test_invalid_response_raises_and_stores_nothing(self):
+        from odoo.addons.delivery_unifaun_base.models.delivery import (
+            unifaun_raise_on_invalid)
+        with self.assertRaises(UserError) as ctx:
+            unifaun_raise_on_invalid(
+                {'status': 'INVALID', 'id': 123,
+                 'statuses': [{'type': 'error',
+                               'messageCode': 'CustNoNotMandatory',
+                               'message': 'no cust'}]},
+                'Postnord - Brev')
+        message = str(ctx.exception)
+        self.assertIn('could not book', message)
+        self.assertIn('Postnord - Brev', message)
+        self.assertIn('customer number', message)
+
+    def test_ready_response_does_not_raise(self):
+        from odoo.addons.delivery_unifaun_base.models.delivery import (
+            unifaun_raise_on_invalid)
+        # must not raise
+        unifaun_raise_on_invalid({'status': 'READY', 'id': 1})
+        unifaun_raise_on_invalid({'status_code': 400, 'text': 'nope'})
+        unifaun_raise_on_invalid(None)

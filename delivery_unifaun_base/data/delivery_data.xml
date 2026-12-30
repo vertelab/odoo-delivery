@@ -44,8 +44,10 @@
             <field name="is_unifaun" eval="True"/>
         </record>
         <record id="unifaun_p52" model="delivery.carrier">
-            <field name="name">Posten PALL.ETT</field>
+            <field name="name">PostNord Pallet (Sweden)</field>
             <field name="unifaun_service_code">P52</field>
+            <field name="unifaun_sender">PLAB</field>
+            <field name="unifaun_customer_no">20913457</field>
             <field name="active" eval="True"/>
             <field name="product_id" ref="unifaun_product"/>
             <field name="delivery_type">fixed</field>
@@ -63,6 +65,237 @@
         <record id="unifaun_pnl330" model="delivery.carrier">
             <field name="name">Bring CarryOn Business</field>
             <field name="unifaun_service_code">PNL330</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+
+        <!-- PostNord service codes (live-probed against the Unifaun account
+             2026-12-30). All are selectable: only P17/P18/P19/P19BOX/P52
+             book on the current account, and the rest raise a readable error
+             naming the actual problem (no license, no customer number, no
+             route) instead of silently storing a dead shipment. -->
+
+        <record id="unifaun_brevpost" model="delivery.carrier">
+            <field name="name">PostNord - Brev</field>
+            <field name="unifaun_service_code">BREVPOST</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_brevpostint" model="delivery.carrier">
+            <field name="name">PostNord - Brev utrikes</field>
+            <field name="unifaun_service_code">BREVPOSTINT</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_bexpd" model="delivery.carrier">
+            <field name="name">PostNord - Expressbrev</field>
+            <field name="unifaun_service_code">BEXPD</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_brev" model="delivery.carrier">
+            <field name="name">PostNord - Normal</field>
+            <field name="unifaun_service_code">BREV</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_brekd" model="delivery.carrier">
+            <field name="name">PostNord - Rek (domestic)</field>
+            <field name="unifaun_service_code">BREKD</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_brekex" model="delivery.carrier">
+            <field name="name">PostNord - Rek Extra</field>
+            <field name="unifaun_service_code">BREKEX</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_brekdr" model="delivery.carrier">
+            <field name="name">PostNord - Rek Retur</field>
+            <field name="unifaun_service_code">BREKDR</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_breki" model="delivery.carrier">
+            <field name="name">PostNord - Rekommenderat (international)</field>
+            <field name="unifaun_service_code">BREKI</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_bval" model="delivery.carrier">
+            <field name="name">PostNord - Värde</field>
+            <field name="unifaun_service_code">BVAL</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p34" model="delivery.carrier">
+            <field name="name">PostNord Tracked Letter</field>
+            <field name="unifaun_service_code">P34</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_pue" model="delivery.carrier">
+            <field name="name">Postnord - Home Small</field>
+            <field name="unifaun_service_code">PUE</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_pueno" model="delivery.carrier">
+            <field name="name">Postnord - Home Small NO</field>
+            <field name="unifaun_service_code">PUENO</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_pua" model="delivery.carrier">
+            <field name="name">Postnord - Home Small Prio</field>
+            <field name="unifaun_service_code">PUA</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p88cr" model="delivery.carrier">
+            <field name="name">PostNord Collection Request</field>
+            <field name="unifaun_service_code">P88CR</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p83" model="delivery.carrier">
+            <field name="name">PostNord Groupage SE</field>
+            <field name="unifaun_service_code">P83</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p17" model="delivery.carrier">
+            <field name="name">PostNord Home</field>
+            <field name="unifaun_service_code">P17</field>
+            <field name="unifaun_sender">PLAB</field>
+            <field name="unifaun_customer_no">20913457</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p17dpd" model="delivery.carrier">
+            <field name="name">PostNord Home outside Nordic countries (Sweden)</field>
+            <field name="unifaun_service_code">P17DPD</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p91" model="delivery.carrier">
+            <field name="name">PostNord International Parcel</field>
+            <field name="unifaun_service_code">P91</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p18" model="delivery.carrier">
+            <field name="name">PostNord Parcel</field>
+            <field name="unifaun_service_code">P18</field>
+            <field name="unifaun_sender">PLAB</field>
+            <field name="unifaun_customer_no">20913457</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p19box" model="delivery.carrier">
+            <field name="name">PostNord Parcel Locker</field>
+            <field name="unifaun_service_code">P19BOX</field>
+            <field name="unifaun_sender">PLAB</field>
+            <field name="unifaun_customer_no">20913457</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p18dpd" model="delivery.carrier">
+            <field name="name">PostNord Parcel outside Nordic countries</field>
+            <field name="unifaun_service_code">P18DPD</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p24" model="delivery.carrier">
+            <field name="name">PostNord Return (Sweden)</field>
+            <field name="unifaun_service_code">P24</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p20" model="delivery.carrier">
+            <field name="name">PostNord Return Pickup (Norden)</field>
+            <field name="unifaun_service_code">P20</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p24dpd" model="delivery.carrier">
+            <field name="name">PostNord Return outside Nordic countries (Sweden)</field>
+            <field name="unifaun_service_code">P24DPD</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p84" model="delivery.carrier">
+            <field name="name">PostNord Road Freight Europe</field>
+            <field name="unifaun_service_code">P84</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p19" model="delivery.carrier">
+            <field name="name">PostNord Service Point</field>
+            <field name="unifaun_service_code">P19</field>
+            <field name="unifaun_sender">PLAB</field>
+            <field name="unifaun_customer_no">20913457</field>
+            <field name="active" eval="True"/>
+            <field name="product_id" ref="unifaun_product"/>
+            <field name="delivery_type">fixed</field>
+            <field name="is_unifaun" eval="True"/>
+        </record>
+        <record id="unifaun_p19dpd" model="delivery.carrier">
+            <field name="name">PostNord Service Point outside Nordic countries (Sweden)</field>
+            <field name="unifaun_service_code">P19DPD</field>
             <field name="active" eval="True"/>
             <field name="product_id" ref="unifaun_product"/>
             <field name="delivery_type">fixed</field>

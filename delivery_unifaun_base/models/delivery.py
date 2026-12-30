@@ -84,6 +84,128 @@ def unifaun_check_parcels(parcels):
             "the order before ordering the transport."))
 
 
+#: Unifaun error codes that mean "this agreement is not enabled on your
+#: account" rather than "this payload is wrong". They are translated into a
+#: readable explanation, because the raw text ("License for service is
+#: missing", "The user has no customer number for this carrier") does not tell
+#: the user what to do about it.
+UNIFAUN_ACCOUNT_ERRORS = {
+    'NoLicenseForService': (
+        "The Unifaun account has no license for this service. Order the "
+        "service from Unifaun/nShift support, or pick another carrier."),
+    'CustNoNotMandatory': (
+        "The Unifaun account has no customer number (agreement) for this "
+        "carrier. Add the customer number on the sender card in Unifaun "
+        "Online, or order the agreement from Unifaun/nShift support."),
+    'NoRoute': (
+        "The service is not available for this sender/receiver address. "
+        "Check the recipient's country and postal code, and that the service "
+        "is enabled for the destination."),
+    'Mandatory': (
+        "Unifaun requires a value that is missing in the booking. Check the "
+        "field named next to this row."),
+    'MaximumFlt': (
+        "A parcel is larger than this service allows. Check the package "
+        "dimensions or pick a freight service."),
+    'MaxPerimeter': (
+        "The parcel's perimeter (length + 2 x width + 2 x height) is over the "
+        "limit for this service."),
+    'MaxSumLengthWidthHeight': (
+        "The parcel's length + width + height is over the limit for this "
+        "service."),
+    'MaxCircumferencePlusLength': (
+        "The parcel's circumference plus length is over the limit for this "
+        "service."),
+    'MinimumWeightLimit': (
+        "The parcel is lighter than the minimum weight for this service."),
+    'SmsOrEmailMandatory': (
+        "This service requires the recipient's mobile number or e-mail "
+        "address (used for the delivery notification). Fill it in on the "
+        "recipient."),
+    'SelectSMSorEmail': (
+        "This service requires you to choose SMS or e-mail for the delivery "
+        "notification. Fill in the recipient's mobile number or e-mail."),
+    'Illegal': (
+        "A value is not allowed for this service. See the field name next to "
+        "this row."),
+    'InvalidContentsForPartyField': (
+        "The parcel contents are not valid for this party. Fill in the "
+        "contents on the parcel."),
+    'CanNotSendFromZipcode': (
+        "The service cannot be booked from the sender's postal code."),
+    'InvalidZipCode': (
+        "The postal code is not valid for the recipient's country."),
+}
+
+
+def unifaun_explain_message_code(code):
+    """Human explanation for a Unifaun ``messageCode``, or an empty string.
+
+    The API returns codes such as ``CustNoNotMandatory`` or
+    ``NoLicenseForService``; the accompanying ``message`` is terse and in
+    English. This turns the code into something an admin can act on.
+    """
+    if not code:
+        return ''
+    return UNIFAUN_ACCOUNT_ERRORS.get(code, '')
+
+
+def unifaun_format_statuses(statuses):
+    """Build a readable multi-line explanation from Unifaun ``statuses``.
+
+    Returns ``(headline, rows)`` where ``headline`` summarises why the
+    booking failed and ``rows`` is a list of "code — message — advice"
+    strings, one per error.
+    """
+    errors = [s for s in (statuses or []) if (s.get('type') or '') == 'error']
+    if not errors:
+        return '', []
+    codes = [s.get('messageCode') for s in errors if s.get('messageCode')]
+    headline = ''
+    # An account-level problem explains all the other rows, so name it first.
+    for account_code in ('NoLicenseForService', 'CustNoNotMandatory'):
+        if account_code in codes:
+            headline = unifaun_explain_message_code(account_code)
+            break
+    if not headline:
+        headline = _("Unifaun rejected the booking.")
+    rows = []
+    for status in errors:
+        code = status.get('messageCode') or ''
+        field = status.get('field') or ''
+        message = status.get('message') or ''
+        advice = unifaun_explain_message_code(code)
+        row = '%s%s: %s' % (code, ' (%s)' % field if field else '', message)
+        if advice:
+            row += '\n    -> %s' % advice
+        rows.append(row)
+    return headline, rows
+
+
+def unifaun_raise_on_invalid(response, carrier_name=False):
+    """Raise a readable UserError when Unifaun answered ``INVALID``.
+
+    ``POST /stored-shipments`` returns HTTP 201 with ``status: INVALID`` and a
+    list of error rows. The module used to store the dead stored shipment and
+    leave the admin to read the raw JSON in the chatter. Now the booking
+    fails with an explanation of what is wrong with the account or the data,
+    and nothing is stored.
+    """
+    if not isinstance(response, dict):
+        return
+    if (response.get('status') or '').upper() != 'INVALID':
+        return
+    headline, rows = unifaun_format_statuses(response.get('statuses') or [])
+    message = _("Unifaun could not book this shipment.")
+    if carrier_name:
+        message += _("\n\nCarrier: %s") % carrier_name
+    if headline:
+        message += '\n\n%s' % headline
+    if rows:
+        message += '\n\n' + '\n'.join(rows)
+    raise UserError(message)
+
+
 class ResUnifaunCode(models.Model): 
     _name = 'res.unifaun.code'
     _description = 'Unifaun Code'
@@ -982,6 +1104,7 @@ class stock_picking(models.Model):
             self.unifaun_param_ids.add_to_record(rec)
 
         response = self.carrier_id.unifaun_send('stored-shipments', None, rec)
+        unifaun_raise_on_invalid(response, self.carrier_id.name)
         if type(response) == type({}):
             self.unifaun_stored_shipmentid = response.get('id', '')
 
@@ -1618,6 +1741,7 @@ class UnifaunOrder(models.Model):
             self.param_ids.add_to_record(rec)
 
         response = self.carrier_id.unifaun_send('stored-shipments', None, rec)
+        unifaun_raise_on_invalid(response, self.carrier_id.name)
         # printer = PrettyPrinter()
         if type(response) == dict:
             _logger.info(f'\n{response}\n')
