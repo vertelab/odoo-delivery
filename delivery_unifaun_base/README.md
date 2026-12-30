@@ -168,8 +168,30 @@ not for labels. The thermal formats return exactly one label:
 
 So a carrier whose print settings point at `laser-a4` looks broken even
 when the license is correct: the shipment ends up `status: PRINTED` with an
-empty `pdfs` array and no error is raised. Set `format_1` to a thermal
+empty `pdfs` array and no error is raised. Set `format_1` to a working
 format on the carrier's print settings for label printing.
+
+Measured against P17, P18 and P52 (all three behave identically):
+
+| Format | PDF | Paper | Prints |
+|---|---|---|---|
+| `laser-a5` | 1 label | 148 x 210 mm (A5) | one A5 label |
+| `laser-2a5` | 1 label | **210 x 297 mm (A4)** | two A5 labels on one A4 sheet |
+| `laser-ste` | 1 label | **210 x 297 mm (A4)** | two STE labels (107x251) on one A4 sheet |
+| `thermo-se` | 1 label | 107 x 251 mm | STE thermal label |
+| `thermo-190` | 1 label | 107 x 190 mm | thermal label |
+| `thermo-165` | 1 label | 107 x 165 mm | thermal label |
+| `laser-a4` | **none** | — | waybill/customs only — nothing for a domestic parcel |
+| `thermo-brev3` | **none** | — | 107 x 72 mm, letter services only |
+
+There is no format that gives a single label on A4 paper for a domestic
+parcel: the A4 formats put two labels on the sheet.
+
+Print settings are editable from **Inventory -> Unifaun -> Unifaun Print
+Settings** (list and form, with a warning about the two dead formats). A
+carrier needs `unifaun_print_settings_id` set before Confirm Transport —
+otherwise it raises "No print settings found for carrier X".
+
 
 When `pdfs` is non-empty, each entry carries an `href`; the module
 downloads it with the same Basic auth and stores it as an

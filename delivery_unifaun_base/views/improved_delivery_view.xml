@@ -252,6 +252,24 @@
         </record>
         
         <menuitem id="menu_stock_unifaun" name="Unifaun" parent="stock.menu_stock_root" sequence="2"/>
+
+        <record id="action_unifaun_print_settings" model="ir.actions.act_window">
+            <field name="name">Unifaun Print Settings</field>
+            <field name="res_model">delivery.carrier.unifaun.print_settings</field>
+            <field name="type">ir.actions.act_window</field>
+            <field name="view_mode">list,form</field>
+            <field name="help" type="html">
+              <p class="oe_view_nocontent_create">
+                Click to create a new print setting. A carrier needs one before
+                the transport can be confirmed (label printing).
+              </p>
+            </field>
+        </record>
+
+        <menuitem id="menu_unifaun_print_settings"
+            action="action_unifaun_print_settings"
+            parent="menu_stock_unifaun" sequence="5"/>
+
         
         <record id="action_unifaun_order" model="ir.actions.act_window">
             <field name="name">Unifaun Orders</field>
