@@ -308,3 +308,20 @@ is. Events are listed under **Inventory → Unifaun → Webhook Events**.
 
 A webhook never contains a PDF. Labels still require the paid **APIConnect**
 function with the **REST API Print** license key (see *Label PDFs* above).
+
+### Test mode (redirect notifications)
+
+A booking against a live Unifaun account creates a **real** shipment and
+several PostNord services send a **real** SMS/e-mail to the recipient at
+that moment — before Confirm Transport. A made-up phone number in a probe
+turned out to belong to a real person who then received a stream of
+notifications (incident 2026-12-30).
+
+With **Settings → Unifaun → Test mode** on, `unifaun_apply_test_mode()`
+replaces the recipient's `phone`, `mobile`, `sms` and `email` with
+`unifaun.test_phone` / `unifaun.test_email` (stored in
+`ir.config_parameter`). The booking is still real; only the notifications
+go to the test recipient. Name and address are never touched.
+
+There is no sandbox on the Unifaun account and stage shares the production
+API key, so this is the guard. Always clear the test contact after testing.

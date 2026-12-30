@@ -102,6 +102,18 @@ class ResConfigSettings(models.TransientModel):
     unifaun_receiver_name_method = fields.Selection(string='Receiver Name', selection=[('default', 'Own Name'), ('parent', 'Parent'), ('commercial', 'Commercial Partner')], help="Method for choosing receivers name on shipping labels.")
     unifaun_template_id = fields.Char(string='Template id')
     unifaun_send_email = fields.Boolean(string='Automatic order tracking emails')
+    unifaun_test_mode = fields.Boolean(
+        string='Test mode (redirect notifications)',
+        help="Send all booking notifications to the test phone and e-mail "
+             "below instead of the recipient. The booking itself is real, so "
+             "use this when testing against a live Unifaun account.")
+    unifaun_test_phone = fields.Char(
+        string='Test phone',
+        help="Overrides the recipient's phone, mobile and sms when test mode "
+             "is on.")
+    unifaun_test_email = fields.Char(
+        string='Test e-mail',
+        help="Overrides the recipient's e-mail when test mode is on.")
     unifaun_webhook_endpoint = fields.Char(
         string='Webhook endpoint', readonly=True,
         help="The URL to give Unifaun (Order Management → Webhooks).")
@@ -121,6 +133,9 @@ class ResConfigSettings(models.TransientModel):
         icp.set_param('unifaun.receiver_name_method', (self.unifaun_receiver_name_method or 'default').strip())
         icp.set_param('unifaun.templateid', (self.unifaun_template_id or '').strip())
         icp.set_param('unifaun.sendemail', self.unifaun_send_email and '1' or '0')
+        icp.set_param('unifaun.test_mode', self.unifaun_test_mode and '1' or '0')
+        icp.set_param('unifaun.test_phone', (self.unifaun_test_phone or '').strip())
+        icp.set_param('unifaun.test_email', (self.unifaun_test_email or '').strip())
         return res
 
     @api.model
@@ -135,6 +150,9 @@ class ResConfigSettings(models.TransientModel):
             'unifaun_receiver_name_method': icp.get_param('unifaun.receiver_name_method', default='default'),
             'unifaun_template_id': icp.get_param('unifaun.templateid', default=''),
             'unifaun_send_email': icp.get_param('unifaun.sendemail', default='1') == '1',
+            'unifaun_test_mode': icp.get_param('unifaun.test_mode', default='0') == '1',
+            'unifaun_test_phone': icp.get_param('unifaun.test_phone', default=''),
+            'unifaun_test_email': icp.get_param('unifaun.test_email', default=''),
             'unifaun_webhook_endpoint': config._get_endpoint_url() if config else False,
             'unifaun_webhook_id': ','.join(
                 w.webhook_id for w in config.webhook_ids if w.webhook_id

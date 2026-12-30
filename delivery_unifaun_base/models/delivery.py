@@ -63,6 +63,35 @@ def unifaun_check_party_address(party, role):
             role, ', '.join(missing), party.display_name))
 
 
+def unifaun_apply_test_mode(values, env):
+    """Redirect contact details to the test recipient when test mode is on.
+
+    A booking against a live Unifaun account creates a real shipment with the
+    carrier, and several services send a real SMS/e-mail notification to the
+    recipient at that point (before Confirm Transport). During testing those
+    notifications must never reach a real customer — that happened once, when
+    a made-up phone number turned out to belong to a real person.
+
+    With ``unifaun.test_mode`` set, the recipient's phone/mobile/sms and
+    e-mail are replaced by ``unifaun.test_phone`` and ``unifaun.test_email``.
+    The booking itself is still real; only the notifications are redirected.
+    """
+    icp = env['ir.config_parameter'].sudo()
+    if icp.get_param('unifaun.test_mode', default='0') != '1':
+        return values
+    phone = (icp.get_param('unifaun.test_phone', default='') or '').strip()
+    email = (icp.get_param('unifaun.test_email', default='') or '').strip()
+    if phone:
+        values['phone'] = phone
+        if 'mobile' in values:
+            values['mobile'] = phone
+        if 'sms' in values:
+            values['sms'] = phone
+    if email:
+        values['email'] = email
+    return values
+
+
 def unifaun_clean_reference(value):
     """Never send the literal string 'false' to Unifaun.
 
@@ -1038,7 +1067,7 @@ class stock_picking(models.Model):
             rec['name'] = receiver.parent_id.name
         elif name_method == 'commercial':
             rec['name'] = receiver.commercial_partner_id.name
-        return rec
+        return unifaun_apply_test_mode(rec, self.env)
     
     def order_stored_shipment(self):
         """Create a stored shipment."""
@@ -1689,7 +1718,7 @@ class UnifaunOrder(models.Model):
             rec['name'] = receiver.parent_id.name
         elif name_method == 'commercial':
             rec['name'] = receiver.commercial_partner_id.name
-        return rec
+        return unifaun_apply_test_mode(rec, self.env)
 
     def order_stored_shipment(self):
         """Create a stored shipment."""

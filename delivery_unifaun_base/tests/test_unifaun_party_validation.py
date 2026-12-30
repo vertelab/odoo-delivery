@@ -235,3 +235,79 @@ class TestUnifaunInvalidResponse(TransactionCase):
         unifaun_raise_on_invalid({'status': 'READY', 'id': 1})
         unifaun_raise_on_invalid({'status_code': 400, 'text': 'nope'})
         unifaun_raise_on_invalid(None)
+
+
+class TestUnifaunTestMode(TransactionCase):
+    """Test mode redirects booking notifications away from real recipients.
+
+    A booking against the live account creates a real shipment and several
+    services send a real SMS/e-mail to the recipient at that point. Test mode
+    replaces the recipient's contact details with the test recipient so a
+    made-up or copied phone number can never reach a real person.
+    """
+
+    def _apply(self, values):
+        from odoo.addons.delivery_unifaun_base.models.delivery import (
+            unifaun_apply_test_mode)
+        return unifaun_apply_test_mode(values, self.env)
+
+    def setUp(self):
+        super().setUp()
+        self.icp = self.env['ir.config_parameter'].sudo()
+
+    def test_off_by_default(self):
+        self.icp.set_param('unifaun.test_mode', '0')
+        values = {'phone': '0701234567', 'mobile': '0701234567',
+                  'email': 'kund@example.se'}
+        self.assertEqual(self._apply(dict(values)), values,
+                         'test mode off must leave the payload untouched')
+
+    def test_phone_and_email_are_replaced(self):
+        self.icp.set_param('unifaun.test_mode', '1')
+        self.icp.set_param('unifaun.test_phone', '+46725020525')
+        self.icp.set_param('unifaun.test_email', 'marcus.karlsson@vertel.se')
+        out = self._apply({'phone': '0701234567', 'mobile': '0701234567',
+                           'sms': '0701234567', 'email': 'kund@example.se'})
+        self.assertEqual(out['phone'], '+46725020525')
+        self.assertEqual(out['mobile'], '+46725020525')
+        self.assertEqual(out['sms'], '+46725020525')
+        self.assertEqual(out['email'], 'marcus.karlsson@vertel.se')
+
+    def test_empty_recipient_still_gets_the_test_contact(self):
+        """A recipient with no phone at all must not become reachable."""
+        self.icp.set_param('unifaun.test_mode', '1')
+        self.icp.set_param('unifaun.test_phone', '+46725020525')
+        self.icp.set_param('unifaun.test_email', 'marcus.karlsson@vertel.se')
+        out = self._apply({'phone': '', 'mobile': '', 'email': ''})
+        self.assertEqual(out['phone'], '+46725020525')
+        self.assertEqual(out['email'], 'marcus.karlsson@vertel.se')
+
+    def test_blank_test_contact_leaves_the_value_alone(self):
+        self.icp.set_param('unifaun.test_mode', '1')
+        self.icp.set_param('unifaun.test_phone', '')
+        self.icp.set_param('unifaun.test_email', 'marcus.karlsson@vertel.se')
+        out = self._apply({'phone': '0701234567', 'email': 'kund@example.se'})
+        self.assertEqual(out['phone'], '0701234567')
+        self.assertEqual(out['email'], 'marcus.karlsson@vertel.se')
+
+    def test_name_and_address_are_untouched(self):
+        self.icp.set_param('unifaun.test_mode', '1')
+        self.icp.set_param('unifaun.test_phone', '+46725020525')
+        out = self._apply({'name': 'Kund AB', 'address1': 'Gatan 1',
+                           'zipcode': '11359', 'phone': '0701234567'})
+        self.assertEqual(out['name'], 'Kund AB')
+        self.assertEqual(out['address1'], 'Gatan 1')
+        self.assertEqual(out['zipcode'], '11359')
+
+    def test_receiver_record_uses_the_test_contact(self):
+        self.icp.set_param('unifaun.test_mode', '1')
+        self.icp.set_param('unifaun.test_phone', '+46725020525')
+        self.icp.set_param('unifaun.test_email', 'marcus.karlsson@vertel.se')
+        partner = self.env['res.partner'].create({
+            'name': 'Has Real Phone', 'street': 'Gatan 2', 'zip': '11359',
+            'city': 'Stockholm', 'country_id': self.env.ref('base.se').id,
+            'phone': '0701234567', 'email': 'kund@example.se'})
+        picking = self.env['stock.picking'].new({'partner_id': partner.id})
+        rec = picking.unifaun_receiver_record(partner)
+        self.assertEqual(rec['phone'], '+46725020525')
+        self.assertEqual(rec['email'], 'marcus.karlsson@vertel.se')

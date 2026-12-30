@@ -18,6 +18,40 @@
                             </div>
                         </div>
 
+                        <div class="col-12 col-lg-6 o_setting_box" id="unifaun_test_mode">
+                            <div class="o_setting_left_pane">
+                                <field name="unifaun_test_mode"/>
+                            </div>
+                            <div class="o_setting_right_pane">
+                                <label for="unifaun_test_mode"/>
+                                <div class="text-muted">
+                                    Redirect all booking notifications to the test
+                                    recipient below. The booking is still real —
+                                    only SMS and e-mail go to the test address.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-lg-6 o_setting_box" id="unifaun_test_phone"
+                             invisible="not unifaun_test_mode">
+                            <div class="o_setting_right_pane">
+                                <label for="unifaun_test_phone"/>
+                                <div class="mt8">
+                                    <field name="unifaun_test_phone"/>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-lg-6 o_setting_box" id="unifaun_test_email"
+                             invisible="not unifaun_test_mode">
+                            <div class="o_setting_right_pane">
+                                <label for="unifaun_test_email"/>
+                                <div class="mt8">
+                                    <field name="unifaun_test_email"/>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="col-12 col-lg-6 o_setting_box" id="unifaun_apikey">
                             <div class="o_setting_left_pane">
                             </div>
