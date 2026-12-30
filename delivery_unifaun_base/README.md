@@ -100,10 +100,30 @@ falls back to `parcelNo`, so `carrier_tracking_ref` is populated either way.
 
 ### Label PDFs
 
-Labels are only returned by `POST /stored-shipments/{id}/shipments` when the
-account holds the **APIConnect** function with the **REST API Print** license
-key (Help → Session → License keys). Without it the shipment is created with
-`status: PRINTED` but `pdfs: []` — no error is raised.
+Labels are returned by `POST /stored-shipments/{id}/shipments` only when
+the account holds the **APIConnect** function with the **REST API Print**
+license key (Help → Session → License keys).
+
+**The media format decides whether a document is produced at all.** With
+the license in place, `laser-a4` still returns `pdfs: []` for a domestic
+P52 shipment — it is the format used for waybills and customs documents,
+not for labels. The thermal formats return exactly one label:
+
+| `target1Media` | Result for P52 |
+|---|---|
+| `laser-a4` | `pdfs: []` (nothing to print for a domestic shipment) |
+| `thermo-190` | 1 label PDF (`media: thermo-190`, `documentType: LABEL`) |
+| `thermo-se` | 1 label PDF |
+
+So a carrier whose print settings point at `laser-a4` looks broken even
+when the license is correct: the shipment ends up `status: PRINTED` with an
+empty `pdfs` array and no error is raised. Set `format_1` to a thermal
+format on the carrier's print settings for label printing.
+
+When `pdfs` is non-empty, each entry carries an `href`; the module
+downloads it with the same Basic auth and stores it as an
+`ir.attachment` plus a `stock.picking.unifaun.pdf` row. The documents are
+only available for **1 hour** after the shipment is created.
 
 ### Track & trace URL
 

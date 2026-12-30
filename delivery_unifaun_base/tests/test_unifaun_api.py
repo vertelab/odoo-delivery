@@ -341,6 +341,11 @@ class TestUnifaunStoredShipmentPayload(TransactionCase):
             'name': 'Unifaun Payload Carrier',
             'is_unifaun': True,
             'delivery_type': 'fixed',
+            # A carrier without a service code is rejected before the request
+            # is built (order_stored_shipment validates it).
+            'unifaun_service_code': 'P52',
+            'unifaun_sender': 'PLAB',
+            'unifaun_customer_no': '20913457',
             'product_id': cls.env['product.product'].create({
                 'name': 'Payload Delivery Product',
                 'type': 'service',
